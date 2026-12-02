@@ -1,0 +1,200 @@
+/* =============================================================================
+   lintasjbACS — override tema GenieACS UI
+   File ini di-render dari template oleh docker/nginx/lintasjbacs-entrypoint.sh.
+   ============================================================================= */
+
+:root {
+  --color1: #d7e6fb;
+  --color2: #8aa4c8;
+  --color3: #f3f8ff;
+  --color4: ${BRAND_PRIMARY};
+  --color5: ${BRAND_PRIMARY_DARK};
+  --brand-primary: ${BRAND_PRIMARY};
+  --brand-primary-dark: ${BRAND_PRIMARY_DARK};
+  --brand-accent: ${BRAND_ACCENT};
+}
+
+html,
+body {
+  background: #f4f8fe;
+}
+
+#header {
+  background: linear-gradient(180deg, #ffffff 0%, #edf5ff 100%) !important;
+  border-bottom: 3px solid var(--brand-primary) !important;
+}
+
+#header > .logo > img {
+  height: 52px;
+  width: auto;
+  max-width: 236px;
+}
+
+#header > .logo > .version {
+  color: var(--brand-primary);
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+#side-menu {
+  background: #fbfdff;
+  border-right: 1px solid #e2ecfa;
+}
+
+#side-menu > ul > li > a {
+  border-radius: 8px;
+  margin: 4px 6px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+#side-menu > ul > li > a:hover,
+#side-menu > ul > li > a:focus {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+a {
+  color: var(--brand-primary);
+}
+
+a:visited {
+  color: var(--brand-primary);
+}
+
+a:hover {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+button.primary,
+input[type="submit"],
+input[type="button"] {
+  background-color: var(--brand-primary);
+  border: 1px solid var(--brand-primary);
+  color: #ffffff;
+  border-radius: 7px;
+  padding: 0.45em 1.1em;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+button.primary:hover,
+input[type="submit"]:hover,
+input[type="button"]:hover {
+  background-color: var(--brand-primary-dark);
+  border-color: var(--brand-primary-dark);
+  box-shadow: 0 4px 14px rgba(11, 99, 206, 0.25);
+}
+
+table.table th {
+  color: var(--brand-primary-dark);
+  border-bottom: 2px solid var(--brand-primary);
+}
+
+span.tag {
+  filter: hue-rotate(0deg) saturate(1.05);
+}
+
+/* ---------------------------------------------------------------------------
+   Halaman login
+   --------------------------------------------------------------------------- */
+#content.page-login {
+  background: transparent;
+  padding-top: 3vh;
+}
+
+#content.page-login h1 {
+  font-size: 30px;
+  letter-spacing: -0.5px;
+  color: var(--brand-primary-dark);
+  margin-bottom: 4px;
+}
+
+#content.page-login h1::after {
+  content: "${BRAND_TAGLINE}";
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #5b7088;
+  margin-top: 6px;
+}
+
+#content.page-login form {
+  background: #ffffff;
+  border: 1px solid #e0ebfa;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(7, 24, 47, 0.08);
+  padding: 24px;
+  max-width: 420px;
+  margin-top: 18px;
+}
+
+#content.page-login form p {
+  margin: 0 0 14px 0;
+}
+
+#content.page-login form label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #3b5168;
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+#content.page-login form input[type="text"],
+#content.page-login form input[type="password"] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #c9d8ea;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 14px;
+  background: #fbfdff;
+}
+
+#content.page-login form input[type="text"]:focus,
+#content.page-login form input[type="password"]:focus {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 1px;
+  border-color: var(--brand-primary);
+}
+
+#content.page-login form button.primary {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+#content.page-login > a {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+/* Footer kecil */
+#content-wrapper::after {
+  content: "lintasjbACS · TR-069 ACS";
+  display: block;
+  position: fixed;
+  right: 12px;
+  bottom: 8px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  color: #8aa4c8;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  #header > .logo > img {
+    height: 42px;
+    max-width: 190px;
+  }
+
+  #content.page-login form {
+    padding: 18px;
+  }
+}

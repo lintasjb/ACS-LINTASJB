@@ -1,0 +1,199 @@
+name: ${COMPOSE_PROJECT_NAME:-lintasjbacs}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-genieacs-base: &genieacs-base
+  image: lintasjbacs/genieacs:${GENIEACS_VERSION:-1.2.16}
+  build:
+    context: .
+    dockerfile: Dockerfile
+    args:
+      GENIEACS_VERSION: ${GENIEACS_VERSION:-1.2.16}
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    MONGODB_CONNECTION_URL: &mongo-url "mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGO_DB}?authSource=${MONGO_DB}"
+    GENIEACS_MONGODB_CONNECTION_URL: *mongo-url
+    GENIEACS_CWMP_PORT: "7547"
+    GENIEACS_CWMP_INTERFACE: "0.0.0.0"
+    GENIEACS_NBI_PORT: "7557"
+    GENIEACS_NBI_INTERFACE: "0.0.0.0"
+    GENIEACS_FS_PORT: "7567"
+    GENIEACS_FS_INTERFACE: "0.0.0.0"
+    GENIEACS_UI_PORT: "3000"
+    GENIEACS_UI_INTERFACE: "0.0.0.0"
+    GENIEACS_UI_JWT_SECRET: ${GENIEACS_UI_JWT_SECRET}
+    GENIEACS_FS_URL_PREFIX: ${PUBLIC_FS_URL}
+    GENIEACS_FORWARDED_HEADER: ${TRUSTED_PROXY_CIDR:-172.16.0.0/12}
+  networks:
+    - acs
+  logging: *default-logging
+  stop_grace_period: 30s
+
+services:
+  mongo:
+    image: mongo:${MONGO_VERSION:-7.0}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+    command:
+      - "--wiredTigerCacheSizeGB"
+      - "${MONGO_CACHE_GB:-0.5}"
+      - "--bind_ip_all"
+    volumes:
+      - mongo_data:/data/db
+      - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/10-lintasjbacs.js:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)' -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+    networks:
+      - acs
+    logging: *default-logging
+
+  seed:
+    <<: *genieacs-base
+    restart: "no"
+    command: ["node", "/opt/lintasjbacs/seed/seed.js"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  genieacs-cwmp:
+    <<: *genieacs-base
+    command: ["genieacs-cwmp"]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7547/)\" != \"000\"",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  genieacs-nbi:
+    <<: *genieacs-base
+    command: ["genieacs-nbi"]
+    # NBI tidak punya autentikasi bawaan. Default: hanya bind ke localhost VPS.
+    ports:
+      - "${NBI_HOST_BIND:-127.0.0.1}:${NBI_HOST_PORT:-7557}:7557"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS 'http://127.0.0.1:7557/devices/' >/dev/null",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  genieacs-fs:
+    <<: *genieacs-base
+    command: ["genieacs-fs"]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7567/)\" != \"000\"",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  genieacs-ui:
+    <<: *genieacs-base
+    command: ["genieacs-ui"]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/status | grep -q OK"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx.Dockerfile
+    image: lintasjbacs/nginx:1.0
+    restart: unless-stopped
+    ports:
+      - "${ACS_HTTP_PORT:-80}:80"
+      - "${ACS_HTTPS_PORT:-443}:443"
+      - "${ACS_CWMP_PORT:-7547}:7547"
+    env_file:
+      - .env
+    environment:
+      ACS_DOMAIN: ${ACS_DOMAIN}
+      ACS_PUBLIC_IP: ${ACS_PUBLIC_IP:-}
+      BRAND_NAME: ${BRAND_NAME}
+      BRAND_TAGLINE: ${BRAND_TAGLINE}
+      BRAND_PRIMARY: ${BRAND_PRIMARY}
+      BRAND_PRIMARY_DARK: ${BRAND_PRIMARY_DARK}
+      BRAND_ACCENT: ${BRAND_ACCENT}
+      NBI_USER: ${NBI_USER}
+      NBI_PASSWORD: ${NBI_PASSWORD}
+      ENABLE_NBI_PUBLIC: ${ENABLE_NBI_PUBLIC:-false}
+      NBI_ALLOW_CIDR: ${NBI_ALLOW_CIDR:-}
+    volumes:
+      - ./data/certs:/etc/nginx/certs
+      - ./data/certbot/www:/var/www/certbot
+    depends_on:
+      genieacs-ui:
+        condition: service_healthy
+      genieacs-cwmp:
+        condition: service_healthy
+      genieacs-nbi:
+        condition: service_healthy
+      genieacs-fs:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - acs
+    logging: *default-logging
+
+volumes:
+  mongo_data:
+    name: ${COMPOSE_PROJECT_NAME:-lintasjbacs}_mongo_data
+
+networks:
+  acs:
+    name: ${COMPOSE_PROJECT_NAME:-lintasjbacs}_acs
+    driver: bridge

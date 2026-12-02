@@ -1,0 +1,304 @@
+"use strict";
+
+// =============================================================================
+//  lintasjbACS — kumpulan Virtual Parameter
+//  Setiap script dijalankan di sandbox GenieACS. Helper di bawah ini disalin
+//  ke setiap script agar mandiri (tidak ada modul bersama di sandbox).
+// =============================================================================
+
+const PRELUDE = `
+function vpVal(path, age) {
+  const d = declare(path, { value: Date.now(age || 3600000) });
+  if (d && d.size) {
+    for (const p of d) {
+      if (p.value && p.value[0] !== undefined && p.value[0] !== null && p.value[0] !== "")
+        return p.value[0];
+    }
+  }
+  return null;
+}
+function vpFirst(paths, age) {
+  for (const p of paths) {
+    const v = vpVal(p, age);
+    if (v !== null && v !== "") return v;
+  }
+  return null;
+}
+function vpAll(paths, age) {
+  const out = [];
+  for (const p of paths) {
+    const d = declare(p, { value: Date.now(age || 3600000) });
+    if (d && d.size) {
+      for (const x of d) {
+        if (x.value && x.value[0] !== undefined && x.value[0] !== null && x.value[0] !== "")
+          out.push(x.value[0]);
+      }
+    }
+  }
+  return out;
+}
+function vpCount(path, age) {
+  const d = declare(path, { value: Date.now(age || 3600000) });
+  return (d && d.size) || 0;
+}
+function vpStr(v, fallback) {
+  return v == null || v === "" ? (fallback || "N/A") : String(v);
+}
+function vpNum(v, fallback) {
+  const n = Number(v);
+  return isFinite(n) ? n : (fallback == null ? 0 : fallback);
+}
+`.trim();
+
+function script(body) {
+  return PRELUDE + "\n\n" + body.trim() + "\n";
+}
+
+module.exports = {
+  DeviceStatus: script(`
+const last = vpNum(vpVal("Events.Inform", 86400000), 0);
+const online = last > 0 && last > Date.now() - 300000;
+return { writable: false, value: [online ? "online" : "offline", "xsd:string"] };
+`),
+
+  WANIP: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.ExternalIPAddress",
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.ExternalIPAddress",
+  "Device.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.ExternalIPAddress",
+  "Device.IP.Interface.*.IPv4Address.*.IPAddress"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WANMAC: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.MACAddress",
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.MACAddress",
+  "Device.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.MACAddress",
+  "Device.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.MACAddress"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WANStatus: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.ConnectionStatus",
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.ConnectionStatus",
+  "Device.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.ConnectionStatus",
+  "Device.IP.Interface.*.Status"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WANMode: script(`
+const ppp = vpCount("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*", 86400000);
+const ip = vpCount("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*", 86400000);
+let mode = "Unknown";
+if (ppp) mode = "PPPoE";
+else if (ip) mode = "IPoE";
+return { writable: false, value: [mode, "xsd:string"] };
+`),
+
+  WifiSSID: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID",
+  "Device.WiFi.SSID.*.SSID"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WifiSSID5G: script(`
+const arr = vpAll([
+  "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID",
+  "Device.WiFi.SSID.*.SSID"
+], 3600000);
+const v = arr.length > 1 ? arr[arr.length - 1] : (arr.length ? arr[0] : null);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WifiChannel: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.Channel",
+  "Device.WiFi.Radio.*.Channel"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WifiSecurity: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.BeaconType",
+  "Device.WiFi.AccessPoint.*.Security.ModeEnabled"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  WifiClients: script(`
+let n = vpCount("InternetGatewayDevice.LANDevice.*.Hosts.Host.*", 3600000);
+if (!n) n = vpCount("Device.Hosts.Host.*", 3600000);
+if (!n) n = vpCount("Device.WiFi.AccessPoint.*.AssociatedDevice.*", 3600000);
+return { writable: false, value: [n, "xsd:unsignedInt"] };
+`),
+
+  Uptime: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.UpTime",
+  "Device.DeviceInfo.UpTime"
+], 3600000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedInt"] };
+`),
+
+  ActiveWANConnections: script(`
+let n = vpCount("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*", 86400000);
+n += vpCount("InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*", 86400000);
+if (!n) n = vpCount("Device.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*", 86400000);
+return { writable: false, value: [n, "xsd:unsignedInt"] };
+`),
+
+  CPUUsage: script(`
+const v = vpFirst(["Device.DeviceInfo.ProcessStatus.CPUUsage"], 3600000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedInt"] };
+`),
+
+  FreeMemory: script(`
+const v = vpFirst(["Device.DeviceInfo.MemoryStatus.Free"], 3600000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedInt"] };
+`),
+
+  TotalMemory: script(`
+const v = vpFirst(["Device.DeviceInfo.MemoryStatus.Total"], 86400000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedInt"] };
+`),
+
+  WANBytesSent: script(`
+const v = vpFirst([
+  "Device.IP.Interface.*.Stats.BytesSent",
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.EthernetBytesSent"
+], 3600000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedLong"] };
+`),
+
+  WANBytesReceived: script(`
+const v = vpFirst([
+  "Device.IP.Interface.*.Stats.BytesReceived",
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.EthernetBytesReceived"
+], 3600000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedLong"] };
+`),
+
+  LastInform: script(`
+const v = vpVal("Events.Inform", 86400000);
+if (v == null) return { writable: false, value: ["N/A", "xsd:string"] };
+const d = new Date(Number(v));
+return { writable: false, value: [isNaN(d.getTime()) ? "N/A" : d.toISOString(), "xsd:string"] };
+`),
+
+  SoftwareVersion: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.SoftwareVersion",
+  "Device.DeviceInfo.SoftwareVersion"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  FirmwareVersion: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.SoftwareVersion",
+  "Device.DeviceInfo.SoftwareVersion"
+], 604800000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  HardwareVersion: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.HardwareVersion",
+  "Device.DeviceInfo.HardwareVersion"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  Manufacturer: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.Manufacturer",
+  "Device.DeviceInfo.Manufacturer"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  ModelName: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.ModelName",
+  "Device.DeviceInfo.ModelName"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  SerialNumber: script(`
+const v = vpFirst(["DeviceID.SerialNumber"], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  ProductClass: script(`
+const v = vpFirst(["DeviceID.ProductClass"], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  OUI: script(`
+const v = vpFirst(["DeviceID.OUI"], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  InformInterval: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.ManagementServer.PeriodicInformInterval",
+  "Device.ManagementServer.PeriodicInformInterval"
+], 86400000);
+return { writable: false, value: [vpNum(v), "xsd:unsignedInt"] };
+`),
+
+  ConnectionRequestURL: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.ManagementServer.ConnectionRequestURL",
+  "Device.ManagementServer.ConnectionRequestURL"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  ACSURL: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.ManagementServer.URL",
+  "Device.ManagementServer.URL"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  LanIP: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.LANDevice.1.LANHostConfigManagement.IPInterface.1.IPInterfaceIPAddress",
+  "Device.LAN.IPAddress",
+  "Device.IP.Interface.*.IPv4Address.*.IPAddress"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  PPPoEUsername: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.Username",
+  "Device.PPP.Interface.*.Username"
+], 86400000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  DeviceModel: script(`
+const manufacturer = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.Manufacturer",
+  "Device.DeviceInfo.Manufacturer"
+], 86400000);
+const model = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.ModelName",
+  "Device.DeviceInfo.ModelName"
+], 86400000);
+const parts = [manufacturer, model].filter((x) => x != null && x !== "");
+return { writable: false, value: [parts.length ? parts.join(" ") : "N/A", "xsd:string"] };
+`),
+};

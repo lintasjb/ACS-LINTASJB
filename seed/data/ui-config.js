@@ -1,0 +1,283 @@
+"use strict";
+
+// =============================================================================
+//  lintasjbACS — konfigurasi UI GenieACS (koleksi `config`, prefix `ui.`)
+//  Nilai adalah ekspresi GenieACS (string). Contoh: "'Serial number'".
+//  Diambil dari default GenieACS 1.2.16 lalu ditambah virtual parameter.
+// =============================================================================
+
+const entries = [
+  // --- Filter daftar perangkat ---------------------------------------------
+  { _id: "ui.filters.0.label", value: "'Serial number'" },
+  { _id: "ui.filters.0.parameter", value: "DeviceID.SerialNumber" },
+  { _id: "ui.filters.0.type", value: "'string'" },
+  { _id: "ui.filters.1.label", value: "'Product class'" },
+  { _id: "ui.filters.1.parameter", value: "DeviceID.ProductClass" },
+  { _id: "ui.filters.1.type", value: "'string'" },
+  { _id: "ui.filters.2.label", value: "'Tag'" },
+  { _id: "ui.filters.2.type", value: "'tag'" },
+
+  // --- Halaman daftar perangkat (index) ------------------------------------
+  { _id: "ui.index.0.type", value: "'device-link'" },
+  { _id: "ui.index.0.label", value: "'Serial number'" },
+  { _id: "ui.index.0.parameter", value: "DeviceID.SerialNumber" },
+  { _id: "ui.index.0.components.0.type", value: "'parameter'" },
+  { _id: "ui.index.1.label", value: "'Product class'" },
+  { _id: "ui.index.1.parameter", value: "DeviceID.ProductClass" },
+  { _id: "ui.index.2.label", value: "'Software version'" },
+  { _id: "ui.index.2.parameter", value: "VirtualParameters.SoftwareVersion" },
+  { _id: "ui.index.3.label", value: "'WAN IP'" },
+  { _id: "ui.index.3.parameter", value: "VirtualParameters.WANIP" },
+  { _id: "ui.index.4.label", value: "'SSID'" },
+  { _id: "ui.index.4.parameter", value: "VirtualParameters.WifiSSID" },
+  { _id: "ui.index.5.type", value: "'container'" },
+  { _id: "ui.index.5.label", value: "'Last inform'" },
+  { _id: "ui.index.5.element", value: "'span.inform'" },
+  { _id: "ui.index.5.parameter", value: "DATE_STRING(Events.Inform)" },
+  { _id: "ui.index.5.components.0.type", value: "'parameter'" },
+  { _id: "ui.index.5.components.1.chart", value: "'online'" },
+  { _id: "ui.index.5.components.1.type", value: "'overview-dot'" },
+  { _id: "ui.index.6.type", value: "'tags'" },
+  { _id: "ui.index.6.label", value: "'Tags'" },
+  { _id: "ui.index.6.parameter", value: "Tags" },
+  { _id: "ui.index.6.unsortable", value: "true" },
+  { _id: "ui.index.6.writable", value: "false" },
+
+  // --- Halaman detail perangkat --------------------------------------------
+  { _id: "ui.device.0.type", value: "'tags'" },
+  { _id: "ui.device.1.type", value: "'ping'" },
+
+  // Ringkasan parameter
+  { _id: "ui.device.2.type", value: "'parameter-list'" },
+
+  { _id: "ui.device.2.parameters.0.type", value: "'container'" },
+  { _id: "ui.device.2.parameters.0.element", value: "'span.inform'" },
+  { _id: "ui.device.2.parameters.0.label", value: "'Last inform'" },
+  {
+    _id: "ui.device.2.parameters.0.components.0.type",
+    value: "'parameter'",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.1.chart",
+    value: "'online'",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.1.type",
+    value: "'overview-dot'",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.type",
+    value: "'summon-button'",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.0",
+    value: "InternetGatewayDevice.DeviceInfo.HardwareVersion",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.1",
+    value: "InternetGatewayDevice.DeviceInfo.SoftwareVersion",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.2",
+    value:
+      "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.MACAddress",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.3",
+    value:
+      "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.ExternalIPAddress",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.4",
+    value: "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.5",
+    value: "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.KeyPassphrase",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.6",
+    value: "InternetGatewayDevice.LANDevice.*.Hosts.Host.*.HostName",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.7",
+    value: "InternetGatewayDevice.LANDevice.*.Hosts.Host.*.IPAddress",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.8",
+    value: "InternetGatewayDevice.LANDevice.*.Hosts.Host.*.MACAddress",
+  },
+  {
+    _id: "ui.device.2.parameters.0.parameter",
+    value: "DATE_STRING(Events.Inform)",
+  },
+
+  { _id: "ui.device.2.parameters.1.label", value: "'Serial number'" },
+  { _id: "ui.device.2.parameters.1.parameter", value: "DeviceID.SerialNumber" },
+  { _id: "ui.device.2.parameters.2.label", value: "'Product class'" },
+  { _id: "ui.device.2.parameters.2.parameter", value: "DeviceID.ProductClass" },
+  { _id: "ui.device.2.parameters.3.label", value: "'OUI'" },
+  { _id: "ui.device.2.parameters.3.parameter", value: "DeviceID.OUI" },
+  { _id: "ui.device.2.parameters.4.label", value: "'Manufacturer'" },
+  {
+    _id: "ui.device.2.parameters.4.parameter",
+    value: "VirtualParameters.Manufacturer",
+  },
+  { _id: "ui.device.2.parameters.5.label", value: "'Hardware version'" },
+  {
+    _id: "ui.device.2.parameters.5.parameter",
+    value: "VirtualParameters.HardwareVersion",
+  },
+  { _id: "ui.device.2.parameters.6.label", value: "'Software version'" },
+  {
+    _id: "ui.device.2.parameters.6.parameter",
+    value: "VirtualParameters.SoftwareVersion",
+  },
+  { _id: "ui.device.2.parameters.7.label", value: "'WAN MAC'" },
+  { _id: "ui.device.2.parameters.7.parameter", value: "VirtualParameters.WANMAC" },
+  { _id: "ui.device.2.parameters.8.label", value: "'WAN IP'" },
+  { _id: "ui.device.2.parameters.8.parameter", value: "VirtualParameters.WANIP" },
+  { _id: "ui.device.2.parameters.9.label", value: "'WAN status'" },
+  {
+    _id: "ui.device.2.parameters.9.parameter",
+    value: "VirtualParameters.WANStatus",
+  },
+  { _id: "ui.device.2.parameters.10.label", value: "'WAN mode'" },
+  {
+    _id: "ui.device.2.parameters.10.parameter",
+    value: "VirtualParameters.WANMode",
+  },
+  { _id: "ui.device.2.parameters.11.label", value: "'WiFi SSID'" },
+  {
+    _id: "ui.device.2.parameters.11.parameter",
+    value: "VirtualParameters.WifiSSID",
+  },
+  { _id: "ui.device.2.parameters.12.label", value: "'WiFi 5G SSID'" },
+  {
+    _id: "ui.device.2.parameters.12.parameter",
+    value: "VirtualParameters.WifiSSID5G",
+  },
+  { _id: "ui.device.2.parameters.13.label", value: "'WiFi channel'" },
+  {
+    _id: "ui.device.2.parameters.13.parameter",
+    value: "VirtualParameters.WifiChannel",
+  },
+  { _id: "ui.device.2.parameters.14.label", value: "'WiFi security'" },
+  {
+    _id: "ui.device.2.parameters.14.parameter",
+    value: "VirtualParameters.WifiSecurity",
+  },
+  { _id: "ui.device.2.parameters.15.label", value: "'WiFi clients'" },
+  {
+    _id: "ui.device.2.parameters.15.parameter",
+    value: "VirtualParameters.WifiClients",
+  },
+  { _id: "ui.device.2.parameters.16.label", value: "'Uptime (s)'" },
+  { _id: "ui.device.2.parameters.16.parameter", value: "VirtualParameters.Uptime" },
+  { _id: "ui.device.2.parameters.17.label", value: "'Status'" },
+  {
+    _id: "ui.device.2.parameters.17.parameter",
+    value: "VirtualParameters.DeviceStatus",
+  },
+  { _id: "ui.device.2.parameters.18.label", value: "'Active WAN'" },
+  {
+    _id: "ui.device.2.parameters.18.parameter",
+    value: "VirtualParameters.ActiveWANConnections",
+  },
+  { _id: "ui.device.2.parameters.19.label", value: "'CPU usage (%)'" },
+  {
+    _id: "ui.device.2.parameters.19.parameter",
+    value: "VirtualParameters.CPUUsage",
+  },
+  { _id: "ui.device.2.parameters.20.label", value: "'Free memory'" },
+  {
+    _id: "ui.device.2.parameters.20.parameter",
+    value: "VirtualParameters.FreeMemory",
+  },
+  { _id: "ui.device.2.parameters.21.label", value: "'Inform interval'" },
+  {
+    _id: "ui.device.2.parameters.21.parameter",
+    value: "VirtualParameters.InformInterval",
+  },
+
+  // Tabel host LAN
+  { _id: "ui.device.3.type", value: "'parameter-table'" },
+  { _id: "ui.device.3.label", value: "'LAN hosts'" },
+  {
+    _id: "ui.device.3.parameter",
+    value: "InternetGatewayDevice.LANDevice.1.Hosts.Host",
+  },
+  { _id: "ui.device.3.childParameters.0.label", value: "'Host name'" },
+  { _id: "ui.device.3.childParameters.0.parameter", value: "HostName" },
+  { _id: "ui.device.3.childParameters.1.label", value: "'IP address'" },
+  { _id: "ui.device.3.childParameters.1.parameter", value: "IPAddress" },
+  { _id: "ui.device.3.childParameters.2.label", value: "'MAC address'" },
+  { _id: "ui.device.3.childParameters.2.parameter", value: "MACAddress" },
+
+  // Faults
+  { _id: "ui.device.4.type", value: "'container'" },
+  { _id: "ui.device.4.element", value: "'div'" },
+  { _id: "ui.device.4.components.0.components.0", value: "'Faults'" },
+  { _id: "ui.device.4.components.0.element", value: "'h3'" },
+  { _id: "ui.device.4.components.0.type", value: "'container'" },
+  { _id: "ui.device.4.components.1.type", value: "'device-faults'" },
+
+  // Semua parameter
+  { _id: "ui.device.5.type", value: "'container'" },
+  { _id: "ui.device.5.element", value: "'div.container-full-width'" },
+  {
+    _id: "ui.device.5.components.0.components.0",
+    value: "'All parameters'",
+  },
+  { _id: "ui.device.5.components.0.element", value: "'h3'" },
+  { _id: "ui.device.5.components.0.type", value: "'container'" },
+  { _id: "ui.device.5.components.1.type", value: "'all-parameters'" },
+
+  // Aksi perangkat (reboot, refresh, dst.)
+  { _id: "ui.device.6.type", value: "'device-actions'" },
+
+  // --- Overview -------------------------------------------------------------
+  { _id: "ui.overview.charts.online.label", value: "'Online status'" },
+  {
+    _id: "ui.overview.charts.online.slices.1_onlineNow.color",
+    value: "'#31a354'",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.1_onlineNow.filter",
+    value: "Events.Inform > NOW() - 5 * 60 * 1000",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.1_onlineNow.label",
+    value: "'Online now'",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.2_past24.color",
+    value: "'#a1d99b'",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.2_past24.filter",
+    value:
+      "Events.Inform > (NOW() - 5 * 60 * 1000) - (24 * 60 * 60 * 1000) AND Events.Inform < (NOW() - 5 * 60 * 1000)",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.2_past24.label",
+    value: "'Past 24 hours'",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.3_others.color",
+    value: "'#e5f5e0'",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.3_others.filter",
+    value:
+      "Events.Inform < (NOW() - 5 * 60 * 1000) - (24 * 60 * 60 * 1000)",
+  },
+  {
+    _id: "ui.overview.charts.online.slices.3_others.label",
+    value: "'Others'",
+  },
+  { _id: "ui.overview.groups.online.label", value: "''" },
+  { _id: "ui.overview.groups.online.charts.0", value: "'online'" },
+];
+
+module.exports = entries;

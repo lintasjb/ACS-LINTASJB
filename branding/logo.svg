@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 56" role="img" aria-label="lintasjbACS">
+  <defs>
+    <linearGradient id="ljb-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B63CE"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="6" width="44" height="44" rx="13" fill="url(#ljb-grad)"/>
+  <path d="M15 39V19h5.6v14.8H30V39H15z" fill="#ffffff"/>
+  <circle cx="35.5" cy="21.5" r="3.1" fill="#ffffff" opacity=".95"/>
+  <path d="M30.5 28.5c3.2-3.1 7.8-3.1 11 0M27.5 32.5c5.2-5 13-5 18.2 0"
+        fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
+
+  <text x="56" y="31" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="-0.4">
+    <tspan fill="#07182F">lintasjb</tspan><tspan fill="#0B63CE">ACS</tspan>
+  </text>
+  <text x="57" y="46" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.5" font-weight="600" letter-spacing="2.2" fill="#5B7088">TR-069 AUTO CONFIGURATION SERVER</text>
+</svg>

@@ -1,0 +1,192 @@
+# =============================================================================
+#  lintasjbACS — konfigurasi Nginx (template)
+#  Variabel ${...} diisi otomatis oleh image nginx resmi (envsubst).
+#  Variabel Nginx ($host, $remote_addr, ...) tidak disentuh.
+# =============================================================================
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# -----------------------------------------------------------------------------
+#  HTTP :80 — ACME challenge + redirect ke HTTPS
+# -----------------------------------------------------------------------------
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name ${ACS_DOMAIN} localhost _;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+    }
+
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# -----------------------------------------------------------------------------
+#  HTTPS :443 — UI, branding, file server, NBI
+# -----------------------------------------------------------------------------
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    http2 on;
+    server_name ${ACS_DOMAIN} localhost;
+
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+    ssl_session_cache shared:lintasjbacs_ssl:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers off;
+
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    client_max_body_size 512m;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_connect_timeout 30s;
+
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # --- Branding statis -----------------------------------------------------
+    location /branding/ {
+        alias /usr/share/nginx/html/branding/;
+        access_log off;
+        expires 1h;
+        add_header Cache-Control "public, max-age=3600";
+    }
+
+    # Logo bawaan UI (nama file ber-hash, mis. logo-3976e73d.svg) diganti
+    # dengan logo lintasjbACS tanpa perlu rebuild UI.
+    location ~ ^/logo-[A-Za-z0-9_-]+\.svg$ {
+        alias /usr/share/nginx/html/branding/logo.svg;
+        default_type image/svg+xml;
+        access_log off;
+        expires 1h;
+    }
+
+    location = /favicon.png {
+        rewrite ^ /branding/favicon.svg last;
+    }
+
+    # Favicon bawaan UI memakai nama ber-hash (mis. favicon-96bfdbe3.png).
+    # Rewrite ke aset SVG agar Content-Type tetap image/svg+xml.
+    location ~ ^/favicon-[A-Za-z0-9_-]+\.(png|ico)$ {
+        rewrite ^ /branding/favicon.svg last;
+    }
+
+    # --- File server GenieACS (firmware, config, dsb.) -----------------------
+    # FS_URL_PREFIX harus https://domain/fs/ (dengan trailing slash).
+    location /fs/ {
+        proxy_pass http://genieacs-fs:7567/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Forwarded "for=$remote_addr;proto=$scheme;host=$http_host";
+        proxy_buffering off;
+        proxy_request_buffering off;
+        sendfile on;
+        tcp_nopush on;
+    }
+
+    # --- Northbound Interface (NBI) ------------------------------------------
+    # Dilindungi Basic Auth + allow-list (lihat docker/nginx/lintasjbacs-entrypoint.sh).
+    location /nbi/ {
+        auth_basic "lintasjbACS NBI";
+        auth_basic_user_file /etc/nginx/auth/nbi.htpasswd;
+        include /etc/nginx/auth/nbi.allow;
+
+        proxy_pass http://genieacs-nbi:7557/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Forwarded "for=$remote_addr;proto=$scheme;host=$http_host";
+        proxy_read_timeout 120s;
+    }
+
+    # --- UI GenieACS + branding injection ------------------------------------
+    location / {
+        proxy_pass http://genieacs-ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Forwarded "for=$remote_addr;proto=$scheme;host=$http_host";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # UI mengompres HTML; matikan agar sub_filter bisa bekerja.
+        proxy_set_header Accept-Encoding "";
+
+        proxy_buffering on;
+        proxy_read_timeout 300s;
+
+        sub_filter_types text/html;
+        sub_filter_once off;
+
+        sub_filter '<title>GenieACS</title>' '<title>${BRAND_NAME}</title>';
+        sub_filter 'href="favicon.png"' 'href="/branding/favicon.svg"';
+        sub_filter 'GenieACS UI requires JavaScript' '${BRAND_NAME} UI requires JavaScript';
+        sub_filter 'GenieACS</noscript>' '${BRAND_NAME}</noscript>';
+        sub_filter '</head>' '<link rel="icon" type="image/svg+xml" href="/branding/favicon.svg"><link rel="stylesheet" href="/branding/branding.css"><script src="/branding/config.js"></script><script src="/branding/branding.js"></script></head>';
+    }
+}
+
+# -----------------------------------------------------------------------------
+#  CWMP :7547 — endpoint TR-069 untuk CPE
+# -----------------------------------------------------------------------------
+server {
+    listen 7547 default_server;
+    listen [::]:7547 default_server;
+    server_name _;
+
+    access_log /var/log/nginx/cwmp.access.log;
+    error_log  /var/log/nginx/cwmp.error.log warn;
+
+    client_max_body_size 50m;
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        proxy_pass http://genieacs-cwmp:7547;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_set_header Forwarded "for=$remote_addr;proto=http;host=$http_host";
+        proxy_request_buffering off;
+        proxy_buffering off;
+        client_max_body_size 50m;
+    }
+}
