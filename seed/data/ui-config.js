@@ -45,7 +45,11 @@ const entries = [
 
   // --- Halaman detail perangkat --------------------------------------------
   { _id: "ui.device.0.type", value: "'tags'" },
-  { _id: "ui.device.1.type", value: "'ping'" },
+  // Widget ping dihapus: banyak CPE berada di belakang CGNAT sehingga IP-nya
+  // (mis. 10.x.x.x) tidak bisa di-ping dari VPS dan selalu menampilkan error.
+  { _id: "ui.device.1.type", value: "'parameter'" },
+  { _id: "ui.device.1.parameter", value: "DeviceID.ID" },
+  { _id: "ui.device.1.label", value: "'Device ID'" },
 
   // Ringkasan parameter
   { _id: "ui.device.2.type", value: "'parameter-list'" },

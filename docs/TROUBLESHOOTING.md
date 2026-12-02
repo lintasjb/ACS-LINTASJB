@@ -229,6 +229,52 @@ curl -v "http://<IP-CPE>:<port>/path"
 Jika CPE memakai Basic Auth pada connection request, set
 `GENIEACS_CONNECTION_REQUEST_ALLOW_BASIC_AUTH=true` hanya bila diperlukan.
 
+### Banner merah "Device is offline" padahal status "Online now"
+
+Banner ini **bukan** berarti perangkat sedang offline. Banner muncul ketika
+tombol **Summon** (connection request) ditekan dan ACS gagal menghubungi alamat
+yang dilaporkan perangkat, misalnya:
+
+```
+ConnectionRequestURL = http://10.75.75.65:7547/<token>
+```
+
+Alamat `10.x.x.x` adalah IP privat/CGNAT, sehingga tidak bisa dijangkau dari
+VPS. Status hijau **“Online now”** tetap benar karena perangkat rutin mengirim
+Inform.
+
+Tindakan:
+
+- Cukup **refresh halaman** — banner adalah state UI dari Summon yang gagal.
+- Jangan pakai **Summon** untuk perangkat CGNAT; task tetap akan dijalankan
+  otomatis pada Inform berikutnya (default 5 menit).
+- Jika Summon wajib berfungsi, minta ISP menyediakan `ConnectionRequestURL`
+  yang bisa dijangkau publik (port forwarding) atau letakkan ACS di jaringan
+  yang sama/VPN dengan perangkat.
+
+### Fault `Invalid virtual parameter value attribute`
+
+Fault ini muncul bila sebuah virtual parameter mengembalikan tipe nilai yang
+tidak dikenal GenieACS. Tipe yang didukung: `xsd:int`, `xsd:unsignedInt`,
+`xsd:boolean`, `xsd:string`, `xsd:dateTime`, `xsd:base64`, `xsd:hexBinary`.
+**`xsd:unsignedLong` tidak didukung** — simpan angka besar sebagai
+`xsd:string`:
+
+```js
+return { writable: false, value: [String(n), "xsd:string"] };
+```
+
+Setelah mengubah `seed/data/virtual-parameters.js`, **build ulang image** agar
+file ikut masuk ke container:
+
+```bash
+docker compose build genieacs-ui seed
+docker compose run --rm -e SEED_OVERWRITE=true seed
+docker compose up -d --force-recreate
+docker compose exec nginx nginx -s reload
+```
+
+
 ---
 
 ## 8. Download firmware gagal

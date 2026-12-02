@@ -175,7 +175,7 @@ const v = vpFirst([
   "Device.IP.Interface.*.Stats.BytesSent",
   "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.EthernetBytesSent"
 ], 3600000);
-return { writable: false, value: [vpNum(v), "xsd:unsignedLong"] };
+return { writable: false, value: [String(vpNum(v)), "xsd:string"] };
 `),
 
   WANBytesReceived: script(`
@@ -183,7 +183,7 @@ const v = vpFirst([
   "Device.IP.Interface.*.Stats.BytesReceived",
   "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.EthernetBytesReceived"
 ], 3600000);
-return { writable: false, value: [vpNum(v), "xsd:unsignedLong"] };
+return { writable: false, value: [String(vpNum(v)), "xsd:string"] };
 `),
 
   LastInform: script(`
