@@ -227,6 +227,7 @@ lengkap setiap provision.
 
 | Dokumen | Isi |
 | --- | --- |
+| [docs/MIKROTIK-L2TP.md](docs/MIKROTIK-L2TP.md) | Hubungkan MikroTik ke VPS via L2TP/IPsec agar VPS menjangkau ONT `10.75.75.x` |
 | [docs/ISP-REQUEST.md](docs/ISP-REQUEST.md) | Template resmi ke ISP untuk public IP / port forwarding 7547 agar Summon & task instan berfungsi |
 | [docs/VPS-SETUP.md](docs/VPS-SETUP.md) | **Mulai dari VPS kosong**: install Docker, copy proyek, bootstrap, deploy, verifikasi |
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | Referensi seluruh env, config GenieACS, preset, provision, virtual parameter, dan katalog path TR-069 |
