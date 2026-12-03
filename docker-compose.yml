@@ -189,26 +189,6 @@ services:
       - acs
     logging: *default-logging
 
-  portal:
-    build:
-      context: ./portal
-      dockerfile: Dockerfile
-    image: lintasjbacs/portal:1.0
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      ADMIN_USER: ${ADMIN_USER}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-      NBI_URL: http://genieacs-nbi:7557
-      PORTAL_PORT: "3001"
-    depends_on:
-      genieacs-nbi:
-        condition: service_healthy
-    networks:
-      - acs
-    logging: *default-logging
-
 volumes:
   mongo_data:
     name: ${COMPOSE_PROJECT_NAME:-lintasjbacs}_mongo_data
