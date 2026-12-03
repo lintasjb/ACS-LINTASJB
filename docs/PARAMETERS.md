@@ -119,7 +119,7 @@ setelah prefix sama dengan kunci konfigurasi.
 | `GENIEACS_GPN_NEXT_LEVEL` | `0` | Perilaku GetParameterNames |
 | `GENIEACS_GPV_BATCH_SIZE` | `32` | Ukuran batch GetParameterValues |
 | `GENIEACS_MAX_DEPTH` | `16` | Kedalaman maksimum data model |
-| `GENIEACS_MAX_COMMIT_ITERATIONS` | `32` | Batas iterasi commit provision |
+| `GENIEACS_MAX_COMMIT_ITERATIONS` | `96` | Batas iterasi commit provision (naik untuk banyak virtual parameter) |
 | `GENIEACS_DEVICE_ONLINE_THRESHOLD` | `4000` | Ambang online (ms) |
 | `GENIEACS_DATETIME_MILLISECONDS` | `true` | Sertakan milidetik pada dateTime |
 | `GENIEACS_BOOLEAN_LITERAL` | `true` | Gunakan `true`/`false` (bukan `1`/`0`) |
@@ -175,6 +175,7 @@ Dokumen pada koleksi `presets`:
 | `inform` | 20 | `default` | semua | `inform` | interval |
 | `connection-request` | 30 | `bootstrap` | `0 BOOTSTRAP`, `1 BOOT` | `connection_request` | — |
 | `virtual-parameters` | 40 | `default` | semua | `virtual_params` | — |
+| `vendor-tags` | 45 | `default` | semua | `vendor_tags` | — |
 | `example-wifi-config` | 100 | `wifi_config` | semua | `wifi_config` | SSID, passphrase, index |
 | `example-wifi-config-5g` | 101 | `wifi_config` | semua | `wifi_config` | SSID 5G, passphrase, index |
 | `example-pppoe-config` | 102 | `pppoe_config` | semua | `pppoe_config` | username, password |
@@ -202,6 +203,7 @@ Semua preset `example-*` memiliki `precondition: "false"`.
 | `reboot` | `[delayDetik]` | Kirim perintah reboot |
 | `factory_reset` | — | Kirim perintah factory reset (berisiko) |
 | `refresh_all` | — | Bersihkan cache data model agar diambil ulang |
+| `vendor_tags` | — | Deteksi vendor (Huawei, FiberHome, ZTE, Nokia, China Mobile, Zimlink, CData, Vsol) dan beri tag `vendor_*` untuk filter Overview |
 
 Kredensial connection request dihitung deterministik dari `DeviceID`, sehingga
 tidak berubah setiap sesi.
@@ -247,6 +249,11 @@ Virtual parameter disimpan di koleksi `virtualParameters` dan muncul sebagai
 | `LanIP` | string | LAN IP / IPv4 pertama |
 | `PPPoEUsername` | string | `WANPPPConnection.Username` / `Device.PPP.Interface.Username` |
 | `DeviceModel` | string | Gabungan `Manufacturer` + `ModelName` |
+| `OpticalRxPower` | string | Redaman/optical Rx (Huawei `X_GponInterafceConfig.RXPower`, TR-181, dll.) |
+| `OpticalTxPower` | string | Daya optical Tx |
+| `OntTemperature` | string | Suhu ONT / transceiver |
+| `ConnectedClients` | unsignedInt | Jumlah perangkat yang terhubung di router |
+| `ConnectedDevices` | string | Daftar `MAC | IP | hostname` perangkat yang terhubung |
 
 Semua virtual parameter bersifat read-only (`writable: false`).
 
@@ -329,13 +336,39 @@ Koleksi `config` dengan prefix `ui.` mengatur tampilan. Ringkasannya:
 | `ui.device.4` | Fault perangkat |
 | `ui.device.5` | Semua parameter |
 | `ui.device.6` | Aksi perangkat (refresh, reboot, dsb.) |
-| `ui.overview.*` | Grafik online (online now / 24 jam / lainnya) |
+| `ui.overview.*` | Grafik online (online now / 24 jam / lainnya) + grafik **Distribusi vendor** (8 vendor) |
 
 Nilai adalah ekspresi GenieACS, mis. `DATE_STRING(Events.Inform)` atau
 `'Serial number'`. Jangan menyimpan JSON biasa pada koleksi `config`—UI akan
 mencoba mem-parsing-nya sebagai ekspresi.
 
 ---
+
+## 5b. Fitur monitoring & akses ONT
+
+| Kebutuhan | Implementasi |
+| --- | --- |
+| Monitoring client | Tabel **Devices** + virtual parameter `DeviceStatus`, `WANIP`, `WifiSSID`, `ConnectedClients`, `ConnectedDevices` |
+| Reboot modem | Tombol **Reboot** di halaman perangkat (task `reboot`) atau preset `example-reboot` |
+| Ubah SSID | Provision `wifi_config` + preset `example-wifi-config` / `example-wifi-config-5g` (default non-aktif) |
+| Ubah password WiFi | Argumen kedua provision `wifi_config` (min. 8 karakter) |
+| Cek device terhubung | Panel **LAN hosts** + virtual parameter `ConnectedClients` / `ConnectedDevices` |
+| Cek redaman ONT | `VirtualParameters.OpticalRxPower` |
+| Cek suhu ONT | `VirtualParameters.OntTemperature` |
+| Uptime ONT | `VirtualParameters.Uptime` (sudah di panel ringkasan) |
+| Config PPPoE | Provision `pppoe_config` + preset `example-pppoe-config` (default non-aktif) |
+
+Preset `example-*` sengaja dinonaktifkan (`precondition: "false"`) agar tidak
+mengubah konfigurasi massal. Aktifkan satu per satu lewat **Admin → Presets**
+atau jalankan lewat NBI:
+
+```bash
+./tools/nbi.sh provision <device_id> wifi_config "SSID-Baru" "PasswordBaru123" "1"
+./tools/nbi.sh provision <device_id> pppoe_config "user@isp" "password-pppoe"
+```
+
+Karena ONT berada di belakang CGNAT, task akan dieksekusi pada Inform
+berikutnya (maks. 5 menit), bukan lewat connection request.
 
 ## 6. Parameter berkas firmware
 

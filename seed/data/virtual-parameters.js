@@ -48,6 +48,24 @@ function vpNum(v, fallback) {
   const n = Number(v);
   return isFinite(n) ? n : (fallback == null ? 0 : fallback);
 }
+function vpRows(paths, age) {
+  const out = [];
+  const ts = Date.now(age || 3600000);
+  for (const p of paths) {
+    const d = declare(p, { value: ts });
+    if (!d || !d.size) continue;
+    for (const x of d) {
+      const parts = [];
+      for (const child of ["MACAddress", "IPAddress", "HostName"]) {
+        const c = declare(x.path + "." + child, { value: ts });
+        if (c.size && c.value[0] !== "" && c.value[0] != null)
+          parts.push(String(c.value[0]));
+      }
+      if (parts.length) out.push(parts.join(" | "));
+    }
+  }
+  return out;
+}
 `.trim();
 
 function script(body) {
@@ -300,5 +318,57 @@ const model = vpFirst([
 ], 86400000);
 const parts = [manufacturer, model].filter((x) => x != null && x !== "");
 return { writable: false, value: [parts.length ? parts.join(" ") : "N/A", "xsd:string"] };
+`),
+
+  // --- Redaman / suhu / client (monitoring ONT) ------------------------------
+  OpticalRxPower: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RXPower",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RxPower",
+  "InternetGatewayDevice.Optical.X_HW_Interface.RXPower",
+  "Device.Optical.Interface.*.RxPower",
+  "VirtualParameters.RxPower"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  OpticalTxPower: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TXPower",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TXPower",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TxPower",
+  "Device.Optical.Interface.*.TxPower"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  OntTemperature: script(`
+const v = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TransceiverTemperature",
+  "InternetGatewayDevice.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
+  "Device.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
+  "Device.Optical.Interface.*.Temperature"
+], 3600000);
+return { writable: false, value: [vpStr(v), "xsd:string"] };
+`),
+
+  ConnectedClients: script(`
+let n = vpCount("InternetGatewayDevice.LANDevice.*.Hosts.Host.*", 3600000);
+if (!n) n = vpCount("Device.Hosts.Host.*", 3600000);
+if (!n) n = vpCount("InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.AssociatedDevice.*", 3600000);
+if (!n) n = vpCount("Device.WiFi.AccessPoint.*.AssociatedDevice.*", 3600000);
+return { writable: false, value: [n, "xsd:unsignedInt"] };
+`),
+
+  ConnectedDevices: script(`
+const rows = vpRows([
+  "InternetGatewayDevice.LANDevice.*.Hosts.Host.*",
+  "Device.Hosts.Host.*",
+  "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.AssociatedDevice.*",
+  "Device.WiFi.AccessPoint.*.AssociatedDevice.*"
+], 3600000);
+return { writable: false, value: [rows.length ? rows.join("; ") : "N/A", "xsd:string"] };
 `),
 };

@@ -26,6 +26,11 @@ const hourlyParams = [
   "WANBytesSent",
   "WANBytesReceived",
   "LastInform",
+  "OpticalRxPower",
+  "OpticalTxPower",
+  "OntTemperature",
+  "ConnectedClients",
+  "ConnectedDevices",
 ];
 
 const dailyParams = [

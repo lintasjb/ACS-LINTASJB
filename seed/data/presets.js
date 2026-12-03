@@ -74,6 +74,15 @@ module.exports = function buildPresets(cfg) {
       "virtual_params",
       [],
     ),
+    preset(
+      "vendor-tags",
+      45,
+      "default",
+      {},
+      "",
+      "vendor_tags",
+      [],
+    ),
 
     // --- Contoh preset non-aktif (aktifkan dengan mengubah precondition) -----
     preset(

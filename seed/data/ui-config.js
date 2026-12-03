@@ -203,6 +203,36 @@ const entries = [
     _id: "ui.device.2.parameters.21.parameter",
     value: "VirtualParameters.InformInterval",
   },
+  { _id: "ui.device.2.parameters.22.label", value: "'Redaman Rx'" },
+  {
+    _id: "ui.device.2.parameters.22.parameter",
+    value: "VirtualParameters.OpticalRxPower",
+  },
+  { _id: "ui.device.2.parameters.23.label", value: "'Daya Tx'" },
+  {
+    _id: "ui.device.2.parameters.23.parameter",
+    value: "VirtualParameters.OpticalTxPower",
+  },
+  { _id: "ui.device.2.parameters.24.label", value: "'Suhu ONT'" },
+  {
+    _id: "ui.device.2.parameters.24.parameter",
+    value: "VirtualParameters.OntTemperature",
+  },
+  { _id: "ui.device.2.parameters.25.label", value: "'Client terhubung'" },
+  {
+    _id: "ui.device.2.parameters.25.parameter",
+    value: "VirtualParameters.ConnectedClients",
+  },
+  { _id: "ui.device.2.parameters.26.label", value: "'Daftar client'" },
+  {
+    _id: "ui.device.2.parameters.26.parameter",
+    value: "VirtualParameters.ConnectedDevices",
+  },
+  { _id: "ui.device.2.parameters.27.label", value: "'PPPoE user'" },
+  {
+    _id: "ui.device.2.parameters.27.parameter",
+    value: "VirtualParameters.PPPoEUsername",
+  },
 
   // Tabel host LAN
   { _id: "ui.device.3.type", value: "'parameter-table'" },
@@ -282,6 +312,34 @@ const entries = [
   },
   { _id: "ui.overview.groups.online.label", value: "''" },
   { _id: "ui.overview.groups.online.charts.0", value: "'online'" },
+
+  // --- Overview vendor ONT/ONU ----------------------------------------------
+  { _id: "ui.overview.groups.vendor.label", value: "'Vendor ONT/ONU'" },
+  { _id: "ui.overview.groups.vendor.charts.0", value: "'vendor'" },
+  { _id: "ui.overview.charts.vendor.label", value: "'Distribusi vendor'" },
+  ...[
+    ["huawei", "Huawei", "#0b63ce"],
+    ["fiberhome", "FiberHome", "#7c3aed"],
+    ["zte", "ZTE", "#dc2626"],
+    ["nokia", "Nokia", "#0891b2"],
+    ["china_mobile", "China Mobile", "#f59e0b"],
+    ["zimlink", "Zimlink", "#10b981"],
+    ["cdata", "CData", "#ec4899"],
+    ["vsol", "Vsol", "#64748b"],
+  ].flatMap(([tagName, label, color]) => [
+    {
+      _id: `ui.overview.charts.vendor.slices.${tagName}.filter`,
+      value: `Tags.vendor_${tagName}`,
+    },
+    {
+      _id: `ui.overview.charts.vendor.slices.${tagName}.label`,
+      value: `'${label}'`,
+    },
+    {
+      _id: `ui.overview.charts.vendor.slices.${tagName}.color`,
+      value: `'${color}'`,
+    },
+  ]),
 ];
 
 module.exports = entries;

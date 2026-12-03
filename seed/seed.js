@@ -35,6 +35,7 @@ const PROVISION_NAMES = [
   "inform",
   "connection_request",
   "virtual_params",
+  "vendor_tags",
   "wifi_config",
   "pppoe_config",
   "firmware_upgrade",
