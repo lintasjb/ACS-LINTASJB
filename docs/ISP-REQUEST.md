@@ -21,7 +21,7 @@ Inform berikutnya (maks. 5 menit) dan tombol **Summon** selalu gagal.
 
 | Item | Nilai |
 | --- | --- |
-| IP publik VPS / ACS | `191.222.39.246` |
+| IP publik VPS / ACS | `191.222.34.204` |
 | Domain ACS | `acs.lintasjb.com` |
 | CWMP URL saat ini | `http://acs.lintasjb.com/cwmp/` |
 | Port CWMP | `7547/tcp` |
@@ -42,13 +42,13 @@ Inform berikutnya (maks. 5 menit) dan tombol **Summon** selalu gagal.
 
 - Berikan IP publik (routable) pada interface manajemen WAN ONT, **atau**
 - Pastikan ONT tidak berada di CGNAT untuk layanan ini.
-- Izinkan **inbound TCP 7547** dari IP ACS `191.222.39.246`.
+- Izinkan **inbound TCP 7547** dari IP ACS `191.222.34.204`.
 
 ### Opsi 2 — Port forwarding statis (umumnya paling mudah)
 
 - Forward **TCP port 7547** dari IP publik ISP ke `10.75.75.65:7547`.
 - Path/token harus tetap diteruskan apa adanya (jangan diubah).
-- Whitelist sumber IP `191.222.39.246` bila memungkinkan.
+- Whitelist sumber IP `191.222.34.204` bila memungkinkan.
 - Lakukan untuk setiap ONT yang dikelola (port publik berbeda per ONT bila IP publiknya sama).
 
 ### Opsi 3 — IPv6 global
@@ -67,7 +67,7 @@ Subjek: Permintaan port forwarding / public IP untuk TR-069 ACS (port 7547)
 Yth. Tim NOC/Support ISP,
 
 Kami mengelola perangkat ONT/ONU kami menggunakan server TR-069 (ACS) sendiri
-di alamat https://acs.lintasjb.com dengan IP publik 191.222.39.246.
+di alamat https://acs.lintasjb.com dengan IP publik 191.222.34.204.
 
 Saat ini ONT mendapat IP privat 10.75.75.x (CGNAT). Inform dari ONT ke ACS sudah
 berjalan normal, namun ACS tidak dapat melakukan Connection Request / Summon ke
@@ -78,10 +78,10 @@ ONT karena ConnectionRequestURL yang dilaporkan perangkat adalah alamat privat:
 Mohon bantu salah satu dari berikut:
 
 1. Berikan IP publik/routable untuk interface manajemen ONT, dan izinkan inbound
-   TCP 7547 dari IP ACS 191.222.39.246; ATAU
+   TCP 7547 dari IP ACS 191.222.34.204; ATAU
 2. Buatkan port forwarding statis TCP 7547 dari IP publik ke 10.75.75.65:7547
    untuk Device ID 00259E-HG8245H5-48575443CD4293A0 (dan perangkat lain yang
-   akan kami daftarkan), dengan whitelist sumber 191.222.39.246 bila memungkinkan;
+   akan kami daftarkan), dengan whitelist sumber 191.222.34.204 bila memungkinkan;
    ATAU
 3. Jika tersedia, berikan IPv6 global (/64) pada WAN ONT agar koneksi balik
    ACS → ONT bisa dilakukan via IPv6.

@@ -11,7 +11,7 @@ reboot, dan task TR-069 berjalan langsung tanpa menunggu Inform.
 Internet ── ONT (WAN 10.75.75.65, LAN 192.168.100.1) ── MikroTik ── LAN
                 ▲                                        │
                 │ TCP 7547                               │ L2TP/IPsec client
-                └────────── VPS 191.222.39.246 ◄──────────┘
+                └────────── VPS 191.222.34.204 ◄──────────┘
                              (server L2TP, 192.168.77.1)
 ```
 
@@ -28,7 +28,7 @@ Ganti `<WAN-KE-ONT>` dengan nama interface WAN MikroTik (`/interface print`).
 ```routeros
 /interface l2tp-client
 add name="l2tp-vps" \
-    connect-to=191.222.39.246 \
+    connect-to=191.222.34.204 \
     user="<VPN_USER>" \
     password="<VPN_PASS>" \
     ipsec-secret="<PSK>" \
@@ -85,5 +85,5 @@ Lalu di UI GenieACS, buka ONT → **Summon**. Banner merah harus hilang.
 ## Keamanan
 
 - Jangan expose WinBox/SSH MikroTik ke publik.
-- Whitelist IP VPS `191.222.39.246` di firewall MikroTik.
+- Whitelist IP VPS `191.222.34.204` di firewall MikroTik.
 - Ganti PSK/password bila pernah dibagikan.
