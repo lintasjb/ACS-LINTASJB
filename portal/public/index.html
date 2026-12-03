@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>lintasjbACS — Monitoring</title>
+    <link rel="icon" href="/branding/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="login" class="login-wrap hidden">
+      <form id="login-form" class="card login-card">
+        <div class="brand">lintasjbACS</div>
+        <h2>Monitoring ONT/ONU</h2>
+        <label>Username<input name="username" autocomplete="username" /></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" /></label>
+        <button class="primary" type="submit">Masuk</button>
+        <p id="login-error" class="error"></p>
+      </form>
+    </div>
+
+    <div id="app" class="hidden">
+      <header>
+        <div class="brand">lintasjbACS <span>Monitoring</span></div>
+        <div class="head-right">
+          <span id="clock"></span>
+          <a href="/" class="ghost">UI GenieACS</a>
+          <a href="/api/logout" class="ghost">Keluar</a>
+        </div>
+      </header>
+
+      <main>
+        <section class="stats">
+          <div class="stat"><b id="stat-total">–</b><span>Total ONT</span></div>
+          <div class="stat ok"><b id="stat-online">–</b><span>Online</span></div>
+          <div class="stat bad"><b id="stat-offline">–</b><span>Offline</span></div>
+          <div class="stat"><b id="stat-refresh">15s</b><span>Auto refresh</span></div>
+        </section>
+
+        <section class="toolbar">
+          <div id="vendor-tabs" class="tabs"></div>
+          <input id="search" placeholder="Cari serial / SSID / WAN IP…" />
+        </section>
+
+        <section class="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th><th>Serial Number</th><th>Vendor</th>
+                <th>Product Class</th><th>WAN IP</th><th>SSID</th>
+                <th>Redaman (Rx)</th><th>Suhu</th><th>Uptime</th>
+                <th>Client</th><th>Last Inform</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="empty" class="hidden empty">Tidak ada perangkat.</p>
+        </section>
+      </main>
+    </div>
+
+    <div id="modal" class="modal hidden">
+      <form id="modal-form" class="card modal-card">
+        <h3 id="modal-title">Aksi</h3>
+        <div id="modal-fields"></div>
+        <p id="modal-error" class="error"></p>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="modal-cancel">Batal</button>
+          <button type="submit" class="primary">Kirim</button>
+        </div>
+      </form>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

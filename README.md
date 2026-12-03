@@ -39,6 +39,9 @@ Seluruh stack berjalan dengan Docker Compose:
 - **Dukungan TR-098 dan TR-181** pada provision dan virtual parameter.
 - **NBI aman**: bind ke `127.0.0.1` dan opsional dipublikasikan lewat
   `/nbi/` dengan Basic Auth + allow-list CIDR.
+- **Portal Monitoring** di `/portal/`: auto-refresh 15 detik, reboot, ubah
+  SSID/password WiFi, PPPoE, daftar client, redaman/suhu/uptime ONT, dan filter
+  vendor (Huawei, FiberHome, ZTE, Nokia, China Mobile, Zimlink, CData, Vsol).
 - **Operasional**: backup/restore, healthcheck, update, logs, dan CLI NBI.
 
 ---
@@ -227,6 +230,7 @@ lengkap setiap provision.
 
 | Dokumen | Isi |
 | --- | --- |
+| [docs/PORTAL.md](docs/PORTAL.md) | Portal monitoring: daftar ONT real-time, reboot, ubah SSID/password WiFi, PPPoE, client terhubung, filter vendor |
 | [docs/VPS-SETUP.md](docs/VPS-SETUP.md) | **Mulai dari VPS kosong**: install Docker, copy proyek, bootstrap, deploy, verifikasi |
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | Referensi seluruh env, config GenieACS, preset, provision, virtual parameter, dan katalog path TR-069 |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Deploy, update, backup/restore, logs, healthcheck, scaling, perawatan MongoDB |
