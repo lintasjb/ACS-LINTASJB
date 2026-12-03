@@ -175,6 +175,29 @@ span.tag {
   font-size: 12px;
 }
 
+/* ---------------------------------------------------------------------------
+   Status perangkat (Overview / Devices)
+   Titik + teks: hijau = online, merah = offline / lama tidak inform.
+   --------------------------------------------------------------------------- */
+span.overview-dot {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+span.overview-dot svg circle {
+  stroke: rgba(0, 0, 0, 0.12);
+  stroke-width: 0.6;
+}
+
+/* Warna teks mengikuti warna titik (browser dengan :has). */
+span.overview-dot:has(svg circle[fill="#16a34a"]) {
+  color: #16a34a;
+}
+span.overview-dot:has(svg circle[fill="#dc2626"]),
+span.overview-dot:has(svg circle[fill="#991b1b"]) {
+  color: #dc2626;
+}
+
 /* Footer kecil */
 #content-wrapper::after {
   content: "lintasjbACS · TR-069 ACS";

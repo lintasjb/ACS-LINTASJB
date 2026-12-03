@@ -244,7 +244,7 @@ const entries = [
   { _id: "ui.overview.charts.online.label", value: "'Online status'" },
   {
     _id: "ui.overview.charts.online.slices.1_onlineNow.color",
-    value: "'#31a354'",
+    value: "'#16a34a'",
   },
   {
     _id: "ui.overview.charts.online.slices.1_onlineNow.filter",
@@ -256,7 +256,7 @@ const entries = [
   },
   {
     _id: "ui.overview.charts.online.slices.2_past24.color",
-    value: "'#a1d99b'",
+    value: "'#dc2626'",
   },
   {
     _id: "ui.overview.charts.online.slices.2_past24.filter",
@@ -269,7 +269,7 @@ const entries = [
   },
   {
     _id: "ui.overview.charts.online.slices.3_others.color",
-    value: "'#e5f5e0'",
+    value: "'#991b1b'",
   },
   {
     _id: "ui.overview.charts.online.slices.3_others.filter",
