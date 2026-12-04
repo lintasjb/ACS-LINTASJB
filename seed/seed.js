@@ -235,7 +235,7 @@ async function main() {
 
   // --- Presets -------------------------------------------------------------
   const presetDocs = buildPresets({
-    informInterval: process.env.DEFAULT_INFORM_INTERVAL || "300",
+    informInterval: process.env.DEFAULT_INFORM_INTERVAL || "60",
     timezone: process.env.DEFAULT_TIMEZONE || "",
     ntp: process.env.DEFAULT_NTP || "",
     acsUrl: process.env.ACS_PUBLIC_URL || "",

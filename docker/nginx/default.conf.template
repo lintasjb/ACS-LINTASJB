@@ -76,22 +76,22 @@ server {
     }
 
     # Logo bawaan UI (nama file ber-hash, mis. logo-3976e73d.svg) diganti
-    # dengan logo lintasjbACS tanpa perlu rebuild UI.
-    location ~ ^/logo-[A-Za-z0-9_-]+\.svg$ {
-        alias /usr/share/nginx/html/branding/logo.svg;
-        default_type image/svg+xml;
+    # dengan logo perusahaan Lintas Jaringan Bersama tanpa perlu rebuild UI.
+    location ~ ^/logo-[A-Za-z0-9_-]+\.(svg|png)$ {
+        alias /usr/share/nginx/html/branding/logo.png;
+        default_type image/png;
         access_log off;
         expires 1h;
     }
 
     location = /favicon.png {
-        rewrite ^ /branding/favicon.svg last;
+        rewrite ^ /branding/favicon.png last;
     }
 
     # Favicon bawaan UI memakai nama ber-hash (mis. favicon-96bfdbe3.png).
-    # Rewrite ke aset SVG agar Content-Type tetap image/svg+xml.
+    # Rewrite ke aset PNG brand agar Content-Type tetap image/png.
     location ~ ^/favicon-[A-Za-z0-9_-]+\.(png|ico)$ {
-        rewrite ^ /branding/favicon.svg last;
+        rewrite ^ /branding/favicon.png last;
     }
 
     # --- File server GenieACS (firmware, config, dsb.) -----------------------
@@ -149,10 +149,10 @@ server {
         sub_filter_once off;
 
         sub_filter '<title>GenieACS</title>' '<title>${BRAND_NAME}</title>';
-        sub_filter 'href="favicon.png"' 'href="/branding/favicon.svg"';
+        sub_filter 'href="favicon.png"' 'href="/branding/favicon.png"';
         sub_filter 'GenieACS UI requires JavaScript' '${BRAND_NAME} UI requires JavaScript';
         sub_filter 'GenieACS</noscript>' '${BRAND_NAME}</noscript>';
-        sub_filter '</head>' '<link rel="icon" type="image/svg+xml" href="/branding/favicon.svg"><link rel="stylesheet" href="/branding/branding.css"><script src="/branding/config.js"></script><script src="/branding/branding.js"></script></head>';
+        sub_filter '</head>' '<link rel="icon" type="image/png" href="/branding/favicon.png"><link rel="stylesheet" href="/branding/branding.css"><script src="/branding/config.js"></script><script src="/branding/branding.js"></script></head>';
     }
 }
 

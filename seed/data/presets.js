@@ -22,7 +22,7 @@ function preset(id, weight, channel, events, precondition, provision, args) {
 }
 
 module.exports = function buildPresets(cfg) {
-  const informInterval = cfg.informInterval || 300;
+  const informInterval = cfg.informInterval || 60;
   const timezone = cfg.timezone || "";
   const ntp = cfg.ntp || "";
   const acsUrl = cfg.acsUrl || "";

@@ -10,7 +10,7 @@ aset dan CSS saat merespons HTML UI.
 Saat container Nginx start, `docker/nginx/lintasjbacs-entrypoint.sh`:
 
 1. Membuat sertifikat TLS bila belum ada.
-2. Menyalin `logo.svg`, `favicon.svg`, dan `branding.js` ke
+2. Menyalin `logo.png`, `favicon.png`, dan `branding.js` ke
    `/usr/share/nginx/html/branding/`.
 3. Merender `branding.css.template` → `branding.css` memakai variabel `.env`.
 4. Menulis `config.js` berisi `window.LINTASJB_BRAND = { name, tagline }`.
@@ -20,15 +20,15 @@ Lalu Nginx `default.conf.template` memakai `sub_filter` pada respons UI:
 
 | Yang diganti | Menjadi |
 | --- | --- |
-| `<title>GenieACS</title>` | `<title>lintasjbACS</title>` |
-| `GenieACS UI requires JavaScript` | `lintasjbACS UI requires JavaScript` |
-| `</head>` | `</head>` + favicon SVG + `branding.css` + `config.js` + `branding.js` |
+| `<title>GenieACS</title>` | `<title>LINTAS JARINGAN BERSAMA</title>` |
+| `GenieACS UI requires JavaScript` | `LINTAS JARINGAN BERSAMA UI requires JavaScript` |
+| `</head>` | `</head>` + favicon PNG + `branding.css` + `config.js` + `branding.js` |
 
 Aset bawaan UI yang ber-hash juga dialihkan:
 
-- `/logo-<hash>.svg` → logo lintasjbACS.
-- `/favicon-<hash>.png` → favicon lintasjbACS.
-- `/favicon.png` → favicon lintasjbACS.
+- `/logo-<hash>.svg` dan `/logo-<hash>.png` → logo perusahaan Lintas Jaringan Bersama.
+- `/favicon-<hash>.png` → favicon perusahaan.
+- `/favicon.png` → favicon perusahaan.
 
 Karena nama aset UI berubah antar versi, pola regex dipakai agar tetap bekerja.
 
@@ -41,14 +41,14 @@ Karena nama aset UI berubah antar versi, pola regex dipakai agar tetap bekerja.
 
 | Berkas | Fungsi |
 | --- | --- |
-| `branding/logo.svg` | Logo header (viewBox 236×56) |
-| `branding/favicon.svg` | Favicon |
+| `branding/logo.png` | Logo perusahaan Lintas Jaringan Bersama (2164×727, latar transparan) |
+| `branding/favicon.png` | Favicon mark “LB” (256×256, latar transparan) |
 | `branding/branding.css.template` | Tema CSS; variabel `${BRAND_*}` |
 | `branding/branding.js` | Patch runtime: judul dokumen, alt/src logo, observer SPA |
 
-Logo saat ini memakai teks **lintasjbACS** dengan aksen gradien biru–cyan.
-Anda dapat menggantinya dengan SVG apa pun; pertahankan rasio sekitar 236×56
-agar tidak terpotong.
+Logo memakai monogram **LB** biru–hijau dengan wordmark **LINTAS JARINGAN
+BERSAMA**. Palet: biru `#004BA4`, navy `#01284C`, hijau `#01AA6D`. Ganti dengan
+PNG latar transparan; pertahankan rasio sekitar 3:1 agar tidak terpotong.
 
 ---
 
@@ -57,11 +57,11 @@ agar tidak terpotong.
 Cukup ubah `.env`:
 
 ```dotenv
-BRAND_NAME=lintasjbACS
-BRAND_TAGLINE=Akses TR-069 terpadu untuk jaringan Anda
-BRAND_PRIMARY=#0B63CE
-BRAND_PRIMARY_DARK=#07182F
-BRAND_ACCENT=#22D3EE
+BRAND_NAME="LINTAS JARINGAN BERSAMA"
+BRAND_TAGLINE="TR-069 Auto Configuration Server"
+BRAND_PRIMARY=#004BA4
+BRAND_PRIMARY_DARK=#01284C
+BRAND_ACCENT=#01AA6D
 ```
 
 Lalu:
@@ -89,7 +89,7 @@ Sesuaikan di `branding/branding.css.template` bila ingin tema lain.
 
 ## 4. Mengubah logo/favicon
 
-1. Ganti `branding/logo.svg` dan/atau `branding/favicon.svg`.
+1. Ganti `branding/logo.png` dan/atau `branding/favicon.png`.
 2. Build ulang image Nginx (file di-`COPY` ke image):
 
 ```bash
@@ -134,16 +134,16 @@ curl -k -s https://localhost/ | grep -E '<title>|branding|favicon'
 
 # Aset
 curl -k -sI https://localhost/branding/branding.css
-curl -k -sI https://localhost/branding/logo.svg
+curl -k -sI https://localhost/branding/logo.png
 curl -k -sI https://localhost/logo-3976e73d.svg
 curl -k -sI https://localhost/favicon-96bfdbe3.png
 ```
 
 Yang diharapkan:
 
-- `<title>lintasjbACS</title>`
+- `<title>LINTAS JARINGAN BERSAMA</title>`
 - `branding.css`, `config.js`, `branding.js` ada di `<head>`.
-- Logo/favicon ber-hash mengembalikan `image/svg+xml` (bukan aset GenieACS).
+- Logo/favicon ber-hash mengembalikan `image/png` (bukan aset GenieACS).
 
 Jika judul masih “GenieACS”:
 

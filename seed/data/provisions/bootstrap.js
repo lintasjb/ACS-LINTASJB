@@ -8,7 +8,7 @@
 //    [3] ACS URL (opsional, mis. http://acs.example.com:7547/)
 // =============================================================================
 
-const informInterval = parseInt(args[0], 10) || 300;
+const informInterval = parseInt(args[0], 10) || 60;
 const timezone = String(args[1] || "").trim();
 const ntpServers = String(args[2] || "")
   .split(",")

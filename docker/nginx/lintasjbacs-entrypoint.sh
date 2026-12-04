@@ -36,8 +36,14 @@ fi
 # ---------------------------------------------------------------------------
 # Branding (logo, favicon, CSS bertema, config JS).
 # ---------------------------------------------------------------------------
-cp /opt/lintasjbacs/branding/logo.svg "$BRAND_DIR/logo.svg"
-cp /opt/lintasjbacs/branding/favicon.svg "$BRAND_DIR/favicon.svg"
+cp /opt/lintasjbacs/branding/logo.png "$BRAND_DIR/logo.png"
+cp /opt/lintasjbacs/branding/favicon.png "$BRAND_DIR/favicon.png"
+if [ -f /opt/lintasjbacs/branding/logo.svg ]; then
+  cp /opt/lintasjbacs/branding/logo.svg "$BRAND_DIR/logo.svg"
+fi
+if [ -f /opt/lintasjbacs/branding/favicon.svg ]; then
+  cp /opt/lintasjbacs/branding/favicon.svg "$BRAND_DIR/favicon.svg"
+fi
 cp /opt/lintasjbacs/branding/branding.js "$BRAND_DIR/branding.js"
 
 envsubst '${BRAND_PRIMARY} ${BRAND_PRIMARY_DARK} ${BRAND_ACCENT} ${BRAND_NAME} ${BRAND_TAGLINE}' \

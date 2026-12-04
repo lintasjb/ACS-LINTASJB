@@ -20,14 +20,14 @@ body {
 }
 
 #header {
-  background: linear-gradient(180deg, #ffffff 0%, #edf5ff 100%) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #eef7f3 100%) !important;
   border-bottom: 3px solid var(--brand-primary) !important;
 }
 
 #header > .logo > img {
-  height: 52px;
+  height: 58px;
   width: auto;
-  max-width: 236px;
+  max-width: 320px;
 }
 
 #header > .logo > .version {
@@ -84,7 +84,7 @@ input[type="submit"]:hover,
 input[type="button"]:hover {
   background-color: var(--brand-primary-dark);
   border-color: var(--brand-primary-dark);
-  box-shadow: 0 4px 14px rgba(11, 99, 206, 0.25);
+  box-shadow: 0 4px 14px rgba(0, 75, 164, 0.25);
 }
 
 table.table th {
@@ -200,7 +200,7 @@ span.overview-dot:has(svg circle[fill="#991b1b"]) {
 
 /* Footer kecil */
 #content-wrapper::after {
-  content: "lintasjbACS · TR-069 ACS";
+  content: "LINTAS JARINGAN BERSAMA · TR-069 ACS";
   display: block;
   position: fixed;
   right: 12px;
@@ -230,13 +230,13 @@ span.overview-dot:has(svg circle[fill="#991b1b"]) {
   padding: 11px 18px;
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 0 8px 22px rgba(11, 99, 206, 0.32);
+  box-shadow: 0 8px 22px rgba(0, 75, 164, 0.32);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 #ljb-ont-fab:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 26px rgba(11, 99, 206, 0.4);
+  box-shadow: 0 12px 26px rgba(0, 75, 164, 0.4);
 }
 
 #ljb-ont-drawer {
@@ -268,7 +268,7 @@ span.overview-dot:has(svg circle[fill="#991b1b"]) {
   gap: 12px;
   padding: 16px 18px 12px;
   border-bottom: 3px solid var(--brand-primary);
-  background: linear-gradient(180deg, #ffffff 0%, #edf5ff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #eef7f3 100%);
 }
 
 .ljb-drawer-title {
@@ -645,8 +645,8 @@ span.overview-dot:has(svg circle[fill="#991b1b"]) {
 
 @media (max-width: 640px) {
   #header > .logo > img {
-    height: 42px;
-    max-width: 190px;
+    height: 46px;
+    max-width: 240px;
   }
 
   #content.page-login form {

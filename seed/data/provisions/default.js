@@ -6,7 +6,7 @@
 //  Args: [0] inform interval, [1] timezone, [2] NTP server, [3] ACS URL
 // =============================================================================
 
-const informInterval = parseInt(args[0], 10) || 300;
+const informInterval = parseInt(args[0], 10) || 60;
 const timezone = String(args[1] || "").trim();
 const ntpServers = String(args[2] || "")
   .split(",")

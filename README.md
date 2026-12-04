@@ -21,8 +21,10 @@ Seluruh stack berjalan dengan Docker Compose:
 ## 1. Fitur
 
 - **Satu perintah deploy** dengan Docker Compose; tidak perlu build UI GenieACS.
-- **Branding penuh** `lintasjbACS`: judul, favicon, logo header, warna tema,
-  halaman login, dan footer.
+- **Branding penuh** Lintas Jaringan Bersama: logo perusahaan, favicon,
+  logo header, warna tema, halaman login, dan footer.
+- **Inform 1 menit**: `PeriodicInformInterval` dipaksakan ke `60` detik agar
+  status ONT cepat ter-update di UI.
 - **TLS otomatis**: sertifikat self-signed dibuat saat pertama kali jalan,
   atau terbitkan Let's Encrypt dengan satu skrip.
 - **Akun & permission siap pakai**: admin, operator, viewer (dapat diaktifkan
@@ -167,7 +169,7 @@ Atur pada perangkat (ONT/router/modem):
 | ACS Username | (kosongkan, atau sesuai kebijakan) |
 | ACS Password | (kosongkan, atau sesuai kebijakan) |
 | Periodic Inform Enable | `1` / `true` |
-| Periodic Inform Interval | `300` (detik) |
+| Periodic Inform Interval | `60` (detik) |
 | Connection Request Username | diisi otomatis oleh ACS (provision) |
 | Connection Request Password | diisi otomatis oleh ACS (provision) |
 

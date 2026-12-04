@@ -37,14 +37,17 @@
 
   document.title = brandTitle(document.title);
 
+  var LOGO_SRC = "/branding/logo.png";
+
   function enhanceLogo() {
     var logo = document.querySelector("#header > .logo > img");
-    if (logo) {
-      logo.setAttribute("alt", brand);
-      var src = logo.getAttribute("src") || "";
-      if (src.indexOf("logo-") === 0 || src === "logo.svg") {
-        logo.setAttribute("src", "/branding/logo.svg");
-      }
+    if (!logo) return;
+    logo.setAttribute("alt", brand);
+    var src = logo.getAttribute("src") || "";
+    // Logo bawaan GenieACS (logo-<hash>.svg/png, logo.svg) diganti dengan
+    // logo perusahaan Lintas Jaringan Bersama.
+    if (src !== LOGO_SRC && /logo/i.test(src)) {
+      logo.setAttribute("src", LOGO_SRC);
     }
   }
 

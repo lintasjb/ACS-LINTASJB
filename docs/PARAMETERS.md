@@ -41,11 +41,11 @@ atau jalankan `./scripts/generate-env.sh`.
 
 | Variabel | Default | Keterangan |
 | --- | --- | --- |
-| `BRAND_NAME` | `lintasjbACS` | Nama pada judul & logo |
-| `BRAND_TAGLINE` | `Akses TR-069 terpadu untuk jaringan Anda` | Teks di halaman login |
-| `BRAND_PRIMARY` | `#0B63CE` | Warna utama (`--color4`) |
-| `BRAND_PRIMARY_DARK` | `#07182F` | Warna gelap (`--color5`) |
-| `BRAND_ACCENT` | `#22D3EE` | Warna aksen (fokus input) |
+| `BRAND_NAME` | `LINTAS JARINGAN BERSAMA` | Nama pada judul & logo |
+| `BRAND_TAGLINE` | `TR-069 Auto Configuration Server` | Teks di halaman login |
+| `BRAND_PRIMARY` | `#004BA4` | Warna utama (`--color4`) |
+| `BRAND_PRIMARY_DARK` | `#01284C` | Warna gelap (`--color5`) |
+| `BRAND_ACCENT` | `#01AA6D` | Warna aksen (fokus input) |
 
 ### 1.4 MongoDB
 
@@ -85,7 +85,7 @@ Hak akses yang di-seed:
 | Variabel | Default | Keterangan |
 | --- | --- | --- |
 | `GENIEACS_VERSION` | `1.2.16` | Versi npm `genieacs` |
-| `DEFAULT_INFORM_INTERVAL` | `300` | Periodic inform (detik) yang dipaksakan |
+| `DEFAULT_INFORM_INTERVAL` | `60` | Periodic inform (detik) yang dipaksakan |
 | `DEFAULT_TIMEZONE` | kosong | `Asia/Jakarta`, `WIB-7`, dsb. Kosong = tidak diubah |
 | `DEFAULT_NTP` | kosong | Daftar server NTP dipisah koma |
 
@@ -156,7 +156,7 @@ Dokumen pada koleksi `presets`:
   "events": { "0 BOOTSTRAP": true, "1 BOOT": true },
   "precondition": "",
   "configurations": [
-    { "type": "provision", "name": "bootstrap", "args": ["300", "", "", "http://acs:7547/"] }
+    { "type": "provision", "name": "bootstrap", "args": ["60", "", "", "http://acs:7547/"] }
   ]
 }
 ```

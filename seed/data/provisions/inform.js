@@ -4,7 +4,7 @@
 //  Args: [0] inform interval
 // =============================================================================
 
-const informInterval = parseInt(args[0], 10) || 300;
+const informInterval = parseInt(args[0], 10) || 60;
 const daily = Date.now(86400000);
 
 function ensure(path, desired) {
