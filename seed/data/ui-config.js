@@ -383,7 +383,9 @@ const entries = [
   ].flatMap(([tagName, label, color]) => [
     {
       _id: `ui.overview.charts.vendor.slices.${tagName}.filter`,
-      value: `Tags.vendor_${tagName}`,
+      // Tag adalah parameter boolean; ekspresi harus berupa predikat, bukan
+      // nama parameter saja (kalau tidak, endpoint count mengembalikan 500).
+      value: `Tags.vendor_${tagName} IS NOT NULL`,
     },
     {
       _id: `ui.overview.charts.vendor.slices.${tagName}.label`,
