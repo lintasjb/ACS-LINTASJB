@@ -552,11 +552,12 @@
     state.error = null;
     render();
 
-    var filter = JSON.stringify([
-      "=",
-      ["PARAM", "DeviceID.ID"],
-      state.deviceId,
-    ]);
+    // UI GenieACS memakai bahasa ekspresi (bukan JSON) pada query `filter`.
+    // Contoh: DeviceID.ID = "00259E-HG8145V5-..."
+    var filter =
+      'DeviceID.ID = "' +
+      String(state.deviceId).replace(/\\/g, "\\\\").replace(/"/g, '\\"') +
+      '"';
     var url = "api/devices/?filter=" + encodeURIComponent(filter);
 
     fetch(url, {
