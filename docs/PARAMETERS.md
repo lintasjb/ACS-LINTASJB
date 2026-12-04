@@ -346,29 +346,58 @@ mencoba mem-parsing-nya sebagai ekspresi.
 
 ## 5b. Fitur monitoring & akses ONT
 
+Sembilan fitur ONT tersedia langsung di UI GenieACS. Buka halaman detail
+perangkat (`#!/devices/<id>`), lalu klik tombol mengambang **Panel ONT** di
+kanan bawah. Panel memiliki empat tab:
+
+| Tab | Isi |
+| --- | --- |
+| **Monitoring** | Status online/offline, uptime, redaman Rx/Tx + kualitas, suhu + status, jumlah client, dan tabel host (hostname/IP/MAC) |
+| **WiFi** | Daftar instance WLAN (2.4G/5G) dengan form ubah SSID dan password |
+| **PPPoE** | Daftar instance PPPoE dengan status koneksi, IP WAN, serta form ubah username/password |
+| **Aksi** | Tombol **Summon/Refresh data** dan **Reboot ONT** |
+
+Panel memakai API UI GenieACS yang sama (cookie sesi, permission level 3),
+sehingga NBI tidak perlu dibuka ke publik.
+
 | Kebutuhan | Implementasi |
 | --- | --- |
-| Monitoring client | Tabel **Devices** + virtual parameter `DeviceStatus`, `WANIP`, `WifiSSID`, `ConnectedClients`, `ConnectedDevices` |
-| Reboot modem | Tombol **Reboot** di halaman perangkat (task `reboot`) atau preset `example-reboot` |
-| Ubah SSID | Provision `wifi_config` + preset `example-wifi-config` / `example-wifi-config-5g` (default non-aktif) |
-| Ubah password WiFi | Argumen kedua provision `wifi_config` (min. 8 karakter) |
-| Cek device terhubung | Panel **LAN hosts** + virtual parameter `ConnectedClients` / `ConnectedDevices` |
-| Cek redaman ONT | `VirtualParameters.OpticalRxPower` |
-| Cek suhu ONT | `VirtualParameters.OntTemperature` |
-| Uptime ONT | `VirtualParameters.Uptime` (sudah di panel ringkasan) |
-| Config PPPoE | Provision `pppoe_config` + preset `example-pppoe-config` (default non-aktif) |
+| Monitoring client | Tab **Monitoring** + tabel host; vparam `ConnectedClients`, `ConnectedDevices` |
+| Reboot modem | Tab **Aksi** (task `reboot`) atau preset `example-reboot` |
+| Ubah SSID | Tab **WiFi** → task `provisions` `wifi_set` (per instance, TR-098/TR-181) |
+| Ubah password WiFi | Tab **WiFi** → `wifi_set` argumen passphrase (8–63 karakter) |
+| Cek device terhubung | Tabel host pada tab **Monitoring** + panel **Client terhubung (LAN hosts)** |
+| Cek redaman ONT | `VirtualParameters.OpticalRxPower`, `OpticalTxPower`, `OpticalQuality` |
+| Cek suhu ONT | `VirtualParameters.OntTemperature`, `TemperatureStatus` |
+| Uptime ONT | `VirtualParameters.Uptime`, `UptimeText` |
+| Config PPPoE | Tab **PPPoE** → task `provisions` `pppoe_set` |
 
-Preset `example-*` sengaja dinonaktifkan (`precondition: "false"`) agar tidak
-mengubah konfigurasi massal. Aktifkan satu per satu lewat **Admin → Presets**
-atau jalankan lewat NBI:
+Provision lama `wifi_config` / `pppoe_config` tetap tersedia untuk penerapan
+massal lewat preset `example-*` (default non-aktif) atau NBI:
 
 ```bash
 ./tools/nbi.sh provision <device_id> wifi_config "SSID-Baru" "PasswordBaru123" "1"
 ./tools/nbi.sh provision <device_id> pppoe_config "user@isp" "password-pppoe"
 ```
 
-Karena ONT berada di belakang CGNAT, task akan dieksekusi pada Inform
-berikutnya (maks. 5 menit), bukan lewat connection request.
+Provision baru untuk panel UI menerima path instance secara eksplisit:
+
+```bash
+# TR-098: InternetGatewayDevice.LANDevice.1.WLANConfiguration.1
+./tools/nbi.sh provision <device_id> wifi_set \
+  "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1" "SSID-Baru" "PasswordBaru123"
+# TR-181: Device.WiFi.SSID.1
+./tools/nbi.sh provision <device_id> wifi_set "Device.WiFi.SSID.1" "SSID-Baru" "PasswordBaru123"
+
+# TR-098: InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1
+./tools/nbi.sh provision <device_id> pppoe_set \
+  "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1" \
+  "user@isp" "password-pppoe"
+```
+
+Karena ONT berada di belakang CGNAT, connection request bisa gagal. Panel akan
+menampilkan pesan `No contact from CPE`; ulangi saat ONT sedang Inform (maks.
+5 menit) atau tunggu jadwal Inform berikutnya.
 
 ## 6. Parameter berkas firmware
 

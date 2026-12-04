@@ -371,4 +371,82 @@ const rows = vpRows([
 ], 3600000);
 return { writable: false, value: [rows.length ? rows.join("; ") : "N/A", "xsd:string"] };
 `),
+
+  // --- Ringkasan tambahan untuk panel monitoring ------------------------------
+  WifiNetworkList: script(`
+const out = [];
+const ts = Date.now(3600000);
+const d = declare("InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID", { value: ts });
+if (d && d.size) {
+  for (const p of d) {
+    const m = p.path.match(/WLANConfiguration\\.(\\d+)\\.SSID$/);
+    if (m) out.push(m[1] + ": " + vpStr(p.value[0]));
+  }
+}
+if (!out.length) {
+  const d2 = declare("Device.WiFi.SSID.*.SSID", { value: ts });
+  if (d2 && d2.size) {
+    for (const p of d2) {
+      const m = p.path.match(/SSID\\.(\\d+)\\.SSID$/);
+      if (m) out.push(m[1] + ": " + vpStr(p.value[0]));
+    }
+  }
+}
+return { writable: false, value: [out.length ? out.join("; ") : "N/A", "xsd:string"] };
+`),
+
+  UptimeText: script(`
+const raw = vpFirst([
+  "InternetGatewayDevice.DeviceInfo.UpTime",
+  "Device.DeviceInfo.UpTime"
+], 3600000);
+const total = raw == null || raw === "" ? NaN : Number(raw);
+if (!isFinite(total) || total <= 0)
+  return { writable: false, value: ["N/A", "xsd:string"] };
+const days = Math.floor(total / 86400);
+const hours = Math.floor((total % 86400) / 3600);
+const minutes = Math.floor((total % 3600) / 60);
+const parts = [];
+if (days) parts.push(days + " hari");
+if (hours) parts.push(hours + " jam");
+parts.push(minutes + " menit");
+return { writable: false, value: [parts.join(" "), "xsd:string"] };
+`),
+
+  OpticalQuality: script(`
+const raw = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RXPower",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RxPower",
+  "InternetGatewayDevice.Optical.X_HW_Interface.RXPower",
+  "Device.Optical.Interface.*.RxPower",
+  "VirtualParameters.RxPower"
+], 3600000);
+const n = raw == null || raw === "" ? NaN : Number(raw);
+let label = "N/A";
+if (isFinite(n)) {
+  if (n >= -25) label = "Baik";
+  else if (n >= -27) label = "Waspada";
+  else label = "Buruk";
+}
+return { writable: false, value: [label, "xsd:string"] };
+`),
+
+  TemperatureStatus: script(`
+const raw = vpFirst([
+  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
+  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TransceiverTemperature",
+  "InternetGatewayDevice.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
+  "Device.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
+  "Device.Optical.Interface.*.Temperature"
+], 3600000);
+const n = raw == null || raw === "" ? NaN : Number(raw);
+let label = "N/A";
+if (isFinite(n)) {
+  if (n < 50) label = "Normal";
+  else if (n <= 60) label = "Waspada";
+  else label = "Panas";
+}
+return { writable: false, value: [label, "xsd:string"] };
+`),
 };

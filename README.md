@@ -31,9 +31,12 @@ Seluruh stack berjalan dengan Docker Compose:
   virtual parameter.
 - **Preset contoh non-aktif**: WiFi, PPPoE, firmware upgrade, set parameter,
   reboot, factory reset, refresh penuh.
-- **±30 virtual parameter**: status online, WAN IP/MAC/status/mode, SSID,
-  channel, security, jumlah client, uptime, CPU, memory, traffic, versi
-  firmware, serial, dan lainnya.
+- **±40 virtual parameter**: status online, WAN IP/MAC/status/mode, SSID,
+  channel, security, jumlah client, uptime, CPU, memory, traffic, redaman
+  optik, suhu ONT, versi firmware, serial, dan lainnya.
+- **Panel ONT di UI**: tombol **Panel ONT** pada halaman perangkat untuk
+  monitoring client, redaman/suhu/uptime, ubah SSID & password WiFi, ubah
+  kredensial PPPoE, summon/refresh, dan reboot — tanpa membuka NBI ke publik.
 - **UI kaya parameter**: filter, kolom daftar perangkat, ringkasan perangkat,
   tabel host LAN, fault, semua parameter, aksi perangkat, grafik online.
 - **Dukungan TR-098 dan TR-181** pada provision dan virtual parameter.

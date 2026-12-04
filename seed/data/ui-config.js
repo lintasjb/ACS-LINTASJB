@@ -42,6 +42,21 @@ const entries = [
   { _id: "ui.index.6.parameter", value: "Tags" },
   { _id: "ui.index.6.unsortable", value: "true" },
   { _id: "ui.index.6.writable", value: "false" },
+  { _id: "ui.index.7.label", value: "'Redaman Rx'" },
+  {
+    _id: "ui.index.7.parameter",
+    value: "VirtualParameters.OpticalRxPower",
+  },
+  { _id: "ui.index.8.label", value: "'Suhu ONT'" },
+  {
+    _id: "ui.index.8.parameter",
+    value: "VirtualParameters.OntTemperature",
+  },
+  { _id: "ui.index.9.label", value: "'Client'" },
+  {
+    _id: "ui.index.9.parameter",
+    value: "VirtualParameters.ConnectedClients",
+  },
 
   // --- Halaman detail perangkat --------------------------------------------
   { _id: "ui.device.0.type", value: "'tags'" },
@@ -110,6 +125,25 @@ const entries = [
   {
     _id: "ui.device.2.parameters.0.components.2.parameters.8",
     value: "InternetGatewayDevice.LANDevice.*.Hosts.Host.*.MACAddress",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.9",
+    value: "InternetGatewayDevice.DeviceInfo.UpTime",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.10",
+    value:
+      "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.11",
+    value:
+      "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
+  },
+  {
+    _id: "ui.device.2.parameters.0.components.2.parameters.12",
+    value:
+      "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.Username",
   },
   {
     _id: "ui.device.2.parameters.0.parameter",
@@ -233,10 +267,30 @@ const entries = [
     _id: "ui.device.2.parameters.27.parameter",
     value: "VirtualParameters.PPPoEUsername",
   },
+  { _id: "ui.device.2.parameters.28.label", value: "'Uptime (teks)'" },
+  {
+    _id: "ui.device.2.parameters.28.parameter",
+    value: "VirtualParameters.UptimeText",
+  },
+  { _id: "ui.device.2.parameters.29.label", value: "'Kualitas redaman'" },
+  {
+    _id: "ui.device.2.parameters.29.parameter",
+    value: "VirtualParameters.OpticalQuality",
+  },
+  { _id: "ui.device.2.parameters.30.label", value: "'Status suhu'" },
+  {
+    _id: "ui.device.2.parameters.30.parameter",
+    value: "VirtualParameters.TemperatureStatus",
+  },
+  { _id: "ui.device.2.parameters.31.label", value: "'Daftar SSID'" },
+  {
+    _id: "ui.device.2.parameters.31.parameter",
+    value: "VirtualParameters.WifiNetworkList",
+  },
 
   // Tabel host LAN
   { _id: "ui.device.3.type", value: "'parameter-table'" },
-  { _id: "ui.device.3.label", value: "'LAN hosts'" },
+  { _id: "ui.device.3.label", value: "'Client terhubung (LAN hosts)'" },
   {
     _id: "ui.device.3.parameter",
     value: "InternetGatewayDevice.LANDevice.1.Hosts.Host",

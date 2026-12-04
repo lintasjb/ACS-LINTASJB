@@ -38,6 +38,8 @@ const PROVISION_NAMES = [
   "vendor_tags",
   "wifi_config",
   "pppoe_config",
+  "wifi_set",
+  "pppoe_set",
   "firmware_upgrade",
   "set_parameter",
   "reboot",

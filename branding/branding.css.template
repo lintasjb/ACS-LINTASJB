@@ -211,6 +211,438 @@ span.overview-dot:has(svg circle[fill="#991b1b"]) {
   pointer-events: none;
 }
 
+/* ---------------------------------------------------------------------------
+   Panel ONT (monitoring, WiFi, PPPoE, reboot)
+   Dipasang oleh branding.js pada halaman detail perangkat.
+   --------------------------------------------------------------------------- */
+#ljb-ont-fab {
+  position: fixed;
+  right: 20px;
+  bottom: 44px;
+  z-index: 900;
+  display: none;
+  border: 1px solid var(--brand-primary-dark);
+  background: var(--brand-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(11, 99, 206, 0.32);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#ljb-ont-fab:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(11, 99, 206, 0.4);
+}
+
+#ljb-ont-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100vw);
+  background: #ffffff;
+  border-left: 1px solid #dbe7f6;
+  box-shadow: -12px 0 40px rgba(7, 24, 47, 0.18);
+  transform: translateX(102%);
+  transition: transform 0.2s ease;
+  visibility: hidden;
+}
+
+#ljb-ont-drawer.ljb-open {
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.ljb-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 3px solid var(--brand-primary);
+  background: linear-gradient(180deg, #ffffff 0%, #edf5ff 100%);
+}
+
+.ljb-drawer-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--brand-primary-dark);
+}
+
+.ljb-drawer-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #5b7088;
+  word-break: break-all;
+}
+
+.ljb-icon-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #c9d8ea;
+  background: #ffffff;
+  color: #3b5168;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ljb-icon-btn:hover {
+  background: #eef5ff;
+}
+
+.ljb-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 12px 0;
+  border-bottom: 1px solid #e2ecfa;
+  overflow-x: auto;
+}
+
+.ljb-tabs button {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: #5b7088;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 8px 11px;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.ljb-tabs button:hover {
+  background: #f2f7ff;
+  color: var(--brand-primary-dark);
+}
+
+.ljb-tabs button.ljb-active {
+  color: var(--brand-primary-dark);
+  border-bottom-color: var(--brand-primary);
+  background: #f2f7ff;
+}
+
+.ljb-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+  font-size: 13px;
+  color: #24384c;
+}
+
+.ljb-foot {
+  flex: none;
+  min-height: 18px;
+  padding: 8px 16px;
+  border-top: 1px solid #e2ecfa;
+  background: #fbfdff;
+  font-size: 12px;
+  color: #5b7088;
+}
+
+.ljb-foot.ljb-success {
+  color: #15803d;
+  background: #f0fdf4;
+  border-top-color: #bbf7d0;
+}
+
+.ljb-foot.ljb-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-top-color: #fecaca;
+}
+
+.ljb-foot.ljb-busy {
+  color: var(--brand-primary-dark);
+  background: #eff6ff;
+  border-top-color: #bfdbfe;
+}
+
+.ljb-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.ljb-card {
+  border: 1px solid #e2ecfa;
+  border-radius: 10px;
+  background: #fbfdff;
+  padding: 9px 11px;
+}
+
+.ljb-card-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #6b7f95;
+}
+
+.ljb-card-value {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #24384c;
+  word-break: break-word;
+}
+
+.ljb-card-value.good {
+  color: #15803d;
+}
+
+.ljb-card-value.warn {
+  color: #b45309;
+}
+
+.ljb-card-value.bad {
+  color: #b91c1c;
+}
+
+.ljb-card-value.muted {
+  color: #7b8ea3;
+}
+
+.ljb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+
+.ljb-section-head h4 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--brand-primary-dark);
+}
+
+.ljb-table-wrap {
+  border: 1px solid #e2ecfa;
+  border-radius: 10px;
+  overflow-x: auto;
+}
+
+.ljb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ljb-table th,
+.ljb-table td {
+  text-align: left;
+  padding: 7px 9px;
+  border-bottom: 1px solid #eef4fc;
+  white-space: nowrap;
+}
+
+.ljb-table th {
+  background: #f4f9ff;
+  color: #3b5168;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.ljb-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ljb-table tbody tr:hover {
+  background: #f9fcff;
+}
+
+.ljb-form-card {
+  border: 1px solid #e2ecfa;
+  border-radius: 10px;
+  background: #fbfdff;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.ljb-form-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-primary-dark);
+  margin-bottom: 9px;
+}
+
+.ljb-field {
+  display: block;
+  margin-bottom: 9px;
+}
+
+.ljb-field > span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #6b7f95;
+  margin-bottom: 4px;
+}
+
+.ljb-field input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #c9d8ea;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: #ffffff;
+  color: #24384c;
+}
+
+.ljb-field input:focus {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 1px;
+  border-color: var(--brand-primary);
+}
+
+.ljb-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ljb-btn {
+  display: inline-block;
+  border: 1px solid #c9d8ea;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #24384c;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 8px 13px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ljb-btn:hover:not(:disabled) {
+  background: #eef5ff;
+  border-color: var(--brand-primary);
+}
+
+.ljb-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.ljb-btn.ljb-primary {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.ljb-btn.ljb-primary:hover:not(:disabled) {
+  background: var(--brand-primary-dark);
+  border-color: var(--brand-primary-dark);
+}
+
+.ljb-btn.ljb-danger {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.ljb-btn.ljb-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.ljb-btn.ljb-btn-sm {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.ljb-action-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.ljb-action-grid .ljb-btn {
+  width: 100%;
+  padding: 11px 14px;
+}
+
+.ljb-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: middle;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ljb-badge.good {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.ljb-badge.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ljb-hint,
+.ljb-meta {
+  font-size: 11.5px;
+  color: #6b7f95;
+  line-height: 1.5;
+}
+
+.ljb-hint {
+  margin-bottom: 10px;
+}
+
+.ljb-meta {
+  margin-top: 10px;
+}
+
+.ljb-empty,
+.ljb-error {
+  border: 1px dashed #c9d8ea;
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 12.5px;
+  color: #5b7088;
+  background: #fbfdff;
+}
+
+.ljb-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  margin-bottom: 10px;
+}
+
+.ljb-warn {
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
 @media (max-width: 640px) {
   #header > .logo > img {
     height: 42px;
@@ -219,5 +651,14 @@ span.overview-dot:has(svg circle[fill="#991b1b"]) {
 
   #content.page-login form {
     padding: 18px;
+  }
+
+  #ljb-ont-fab {
+    right: 12px;
+    bottom: 40px;
+  }
+
+  .ljb-cards {
+    grid-template-columns: 1fr;
   }
 }

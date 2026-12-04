@@ -29,8 +29,12 @@ const hourlyParams = [
   "OpticalRxPower",
   "OpticalTxPower",
   "OntTemperature",
+  "OpticalQuality",
+  "TemperatureStatus",
   "ConnectedClients",
   "ConnectedDevices",
+  "WifiNetworkList",
+  "UptimeText",
 ];
 
 const dailyParams = [
