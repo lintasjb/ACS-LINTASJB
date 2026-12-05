@@ -30,6 +30,11 @@ const hourlyPaths = [
   "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.MACAddress",
   "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.ExternalIPAddress",
   "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.ConnectionStatus",
+  // Optik/suhu ONT CIOT/ZTE (ekstensi China Telecom).
+  "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.RXPower",
+  "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.TXPower",
+  "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
+  "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.Status",
   "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID",
   "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.Channel",
   "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.BeaconType",

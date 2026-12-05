@@ -48,6 +48,64 @@ function vpNum(v, fallback) {
   const n = Number(v);
   return isFinite(n) ? n : (fallback == null ? 0 : fallback);
 }
+// --- Optik/suhu lintas vendor -----------------------------------------------
+// Huawei melaporkan RXPower/TXPower/suhu langsung dalam dBm/°C. ONT CIOT/ZTE
+// (China Telecom) memakai ekstensi X_CT-COM_EponInterfaceConfig dengan daya
+// optik dalam 0,1 uW (=1e-4 mW), sehingga dBm = 10*log10(raw) - 40.
+// Suhu = (°C + 100) * 100. Converter di bawah menyatukan keduanya ke dBm/°C.
+function vpCtDbm(raw) {
+  const n = Number(raw);
+  if (!isFinite(n) || n <= 0) return null;
+  return 10 * Math.log10(n) - 40;
+}
+function vpOpticalRx(age) {
+  const h = vpFirst([
+    "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
+    "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RXPower",
+    "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RxPower",
+    "InternetGatewayDevice.Optical.X_HW_Interface.RXPower",
+    "Device.Optical.Interface.*.RxPower",
+    "VirtualParameters.RxPower"
+  ], age);
+  if (h !== null) return Number(h);
+  const ct = vpFirst([
+    "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.RXPower",
+    "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.RXPower"
+  ], age);
+  if (ct !== null) return vpCtDbm(ct);
+  return null;
+}
+function vpOpticalTx(age) {
+  const h = vpFirst([
+    "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TXPower",
+    "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TXPower",
+    "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TxPower",
+    "Device.Optical.Interface.*.TxPower"
+  ], age);
+  if (h !== null) return Number(h);
+  const ct = vpFirst([
+    "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TXPower",
+    "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.TXPower"
+  ], age);
+  if (ct !== null) return vpCtDbm(ct);
+  return null;
+}
+function vpOntTemp(age) {
+  const h = vpFirst([
+    "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
+    "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TransceiverTemperature",
+    "InternetGatewayDevice.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
+    "Device.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
+    "Device.Optical.Interface.*.Temperature"
+  ], age);
+  if (h !== null) return Number(h);
+  const ct = vpFirst([
+    "InternetGatewayDevice.WANDevice.1.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
+    "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.TransceiverTemperature"
+  ], age);
+  if (ct !== null) return Number(ct) / 100 - 100;
+  return null;
+}
 function vpRows(paths, age) {
   const out = [];
   const ts = Date.now(age || 3600000);
@@ -322,36 +380,27 @@ return { writable: false, value: [parts.length ? parts.join(" ") : "N/A", "xsd:s
 
   // --- Redaman / suhu / client (monitoring ONT) ------------------------------
   OpticalRxPower: script(`
-const v = vpFirst([
-  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RXPower",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RxPower",
-  "InternetGatewayDevice.Optical.X_HW_Interface.RXPower",
-  "Device.Optical.Interface.*.RxPower",
-  "VirtualParameters.RxPower"
-], 3600000);
-return { writable: false, value: [vpStr(v), "xsd:string"] };
+const v = vpOpticalRx(3600000);
+return {
+  writable: false,
+  value: [v === null ? "N/A" : v.toFixed(1), "xsd:string"]
+};
 `),
 
   OpticalTxPower: script(`
-const v = vpFirst([
-  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TXPower",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TXPower",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TxPower",
-  "Device.Optical.Interface.*.TxPower"
-], 3600000);
-return { writable: false, value: [vpStr(v), "xsd:string"] };
+const v = vpOpticalTx(3600000);
+return {
+  writable: false,
+  value: [v === null ? "N/A" : v.toFixed(2), "xsd:string"]
+};
 `),
 
   OntTemperature: script(`
-const v = vpFirst([
-  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TransceiverTemperature",
-  "InternetGatewayDevice.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
-  "Device.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
-  "Device.Optical.Interface.*.Temperature"
-], 3600000);
-return { writable: false, value: [vpStr(v), "xsd:string"] };
+const v = vpOntTemp(3600000);
+return {
+  writable: false,
+  value: [v === null ? "N/A" : v.toFixed(1), "xsd:string"]
+};
 `),
 
   ConnectedClients: script(`
@@ -414,17 +463,9 @@ return { writable: false, value: [parts.join(" "), "xsd:string"] };
 `),
 
   OpticalQuality: script(`
-const raw = vpFirst([
-  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RXPower",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.RxPower",
-  "InternetGatewayDevice.Optical.X_HW_Interface.RXPower",
-  "Device.Optical.Interface.*.RxPower",
-  "VirtualParameters.RxPower"
-], 3600000);
-const n = raw == null || raw === "" ? NaN : Number(raw);
+const n = vpOpticalRx(3600000);
 let label = "N/A";
-if (isFinite(n)) {
+if (n !== null && isFinite(n)) {
   if (n >= -25) label = "Baik";
   else if (n >= -27) label = "Waspada";
   else label = "Buruk";
@@ -433,16 +474,9 @@ return { writable: false, value: [label, "xsd:string"] };
 `),
 
   TemperatureStatus: script(`
-const raw = vpFirst([
-  "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
-  "InternetGatewayDevice.WANDevice.*.X_GponInterfaceConfig.TransceiverTemperature",
-  "InternetGatewayDevice.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
-  "Device.DeviceInfo.TemperatureStatus.TemperatureSensor.*.Value",
-  "Device.Optical.Interface.*.Temperature"
-], 3600000);
-const n = raw == null || raw === "" ? NaN : Number(raw);
+const n = vpOntTemp(3600000);
 let label = "N/A";
-if (isFinite(n)) {
+if (n !== null && isFinite(n)) {
   if (n < 50) label = "Normal";
   else if (n <= 60) label = "Waspada";
   else label = "Panas";

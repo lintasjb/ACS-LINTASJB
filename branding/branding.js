@@ -74,6 +74,10 @@
     "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.RXPower",
     "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TXPower",
     "InternetGatewayDevice.WANDevice.*.X_GponInterafceConfig.TransceiverTemperature",
+    // ONT CIOT/ZTE (ekstensi CT-COM) menyimpan optik/suhu di sini.
+    "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.RXPower",
+    "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.TXPower",
+    "InternetGatewayDevice.WANDevice.*.X_CT-COM_EponInterfaceConfig.TransceiverTemperature",
     "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID",
     "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.Channel",
     "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.BeaconType",
