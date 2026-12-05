@@ -403,21 +403,6 @@ return {
 };
 `),
 
-  // IPv6 WAN (lintas-vendor); read-only, N/A kalau tidak ada, tidak error.
-  WANIPv6: script(`
-const v = vpFirst([
-  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.ExternalIPv6Address",
-  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.X_HW_ExternalIPv6Address",
-  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.X_HW_ExternalIPv6Address",
-  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANIPConnection.*.IPv6Address.*.IPAddress",
-  "InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.IPv6Address.*.IPAddress",
-  "InternetGatewayDevice.LANDevice.1.LANHostConfigManagement.IPInterface.*.IPv6Address.*.IPAddress",
-  "Device.IP.Interface.*.IPv6Address.*.IPAddress",
-  "Device.PPP.Interface.*.IPv6Address.*.IPAddress"
-], 3600000);
-return { writable: false, value: [vpStr(v, "N/A"), "xsd:string"] };
-`),
-
   ConnectedClients: script(`
 let n = vpCount("InternetGatewayDevice.LANDevice.*.Hosts.Host.*", 3600000);
 if (!n) n = vpCount("Device.Hosts.Host.*", 3600000);

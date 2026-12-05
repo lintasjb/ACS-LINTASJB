@@ -31,7 +31,6 @@ const hourlyParams = [
   "OntTemperature",
   "OpticalQuality",
   "TemperatureStatus",
-  "WANIPv6",
   "ConnectedClients",
   "ConnectedDevices",
   "WifiNetworkList",
