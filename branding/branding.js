@@ -168,6 +168,33 @@
     return null;
   }
 
+  function vparam(device, name) {
+    return valueOf(device, "VirtualParameters." + name);
+  }
+
+  function vendorInfo(device) {
+    var vendor =
+      valueOf(device, "DeviceID.Manufacturer") ||
+      valueOf(device, "InternetGatewayDevice.DeviceInfo.Manufacturer") ||
+      valueOf(device, "Device.DeviceInfo.Manufacturer") ||
+      vparam(device, "Manufacturer") ||
+      "";
+    var model =
+      valueOf(device, "DeviceID.ProductClass") ||
+      valueOf(device, "InternetGatewayDevice.DeviceInfo.ModelName") ||
+      valueOf(device, "Device.DeviceInfo.ModelName") ||
+      vparam(device, "ModelName") ||
+      "";
+    if (
+      model &&
+      vendor &&
+      model.toLowerCase() !== String(vendor).toLowerCase()
+    ) {
+      return vendor + " · " + model;
+    }
+    return vendor || model || "-";
+  }
+
   function isOnline(device) {
     var lastInform = Number(valueOf(device, "Events.Inform"));
     return (
@@ -255,6 +282,14 @@
         index: match[2],
         ssid: valueOf(device, key),
         channel: valueOf(device, root + ".Channel"),
+        password:
+          valueOf(device, root + ".KeyPassphrase") ||
+          valueOf(device, root + ".PreSharedKey.1.KeyPassphrase") ||
+          valueOf(device, root + ".PreSharedKey.1.PreSharedKey") ||
+          valueOf(
+            device,
+            "InternetGatewayDevice.DeviceInfo.X_LJB_WifiPassword_" + match[2],
+          ),
       });
     });
 
@@ -270,6 +305,18 @@
           index: match[2],
           ssid: valueOf(device, key),
           channel: null,
+          password:
+            valueOf(
+              device,
+              "Device.WiFi.AccessPoint." +
+                match[2] +
+                ".Security.KeyPassphrase",
+            ) ||
+            valueOf(
+              device,
+              "InternetGatewayDevice.DeviceInfo.X_LJB_WifiPassword_" +
+                match[2],
+            ),
         });
       });
     }
@@ -332,31 +379,45 @@
       device,
       /\.X_Gpon(Interafce|Interface)Config\.RXPower$/i,
     );
+    var rxValue = rx ? rx.value : vparam(device, "OpticalRxPower");
     var tx = firstValue(
       device,
       /\.X_Gpon(Interafce|Interface)Config\.TXPower$/i,
     );
+    var txValue = tx ? tx.value : vparam(device, "OpticalTxPower");
     var temp =
       firstValue(
         device,
         /\.X_Gpon(Interafce|Interface)Config\.TransceiverTemperature$/i,
       ) || firstValue(device, /TemperatureSensor\.\d+\.Value$/i);
+    var tempValue = temp ? temp.value : vparam(device, "OntTemperature");
     var hosts = collectHosts(device);
-    var rq = rxQuality(rx ? rx.value : null);
-    var tq = tempQuality(temp ? temp.value : null);
+    var rq = rxQuality(rxValue == null || rxValue === "N/A" ? null : rxValue);
+    var tq = tempQuality(
+      tempValue == null || tempValue === "N/A" ? null : tempValue,
+    );
 
     var html = '<div class="ljb-cards">';
+    html += card("Vendor", vendorInfo(device), "");
     html += card("Status", online ? "Online" : "Offline", online ? "good" : "bad");
     html += card("Uptime", uptime ? humanUptime(uptime.value) : "N/A", "");
     html += card(
       "Redaman Rx",
-      rx ? rx.value + " dBm · " + rq.label : "N/A",
+      rxValue != null && rxValue !== "N/A"
+        ? rxValue + " dBm · " + rq.label
+        : "N/A",
       rq.cls,
     );
-    html += card("Daya Tx", tx ? tx.value + " dBm" : "N/A", "");
+    html += card(
+      "Daya Tx",
+      txValue != null && txValue !== "N/A" ? txValue + " dBm" : "N/A",
+      "",
+    );
     html += card(
       "Suhu ONT",
-      temp ? temp.value + " °C · " + tq.label : "N/A",
+      tempValue != null && tempValue !== "N/A"
+        ? tempValue + " °C · " + tq.label
+        : "N/A",
       tq.cls,
     );
     html += card("Client terhubung", String(hosts.length), "");
@@ -398,7 +459,7 @@
   function renderWifi(device) {
     var networks = collectWifi(device);
     var html =
-      '<div class="ljb-hint">Ubah SSID dan/atau password per instance. Password lama tidak ditampilkan karena CPE umumnya tidak mengembalikannya.</div>';
+      '<div class="ljb-hint">Password WiFi saat ini ditampilkan jika CPE mengirimkannya. Pada Huawei/CIOT, TR-069 mengembalikan nilai kosong; password yang diubah lewat panel ini disimpan ACS dan ditampilkan di sini.</div>';
 
     if (!networks.length) {
       return (
@@ -420,6 +481,21 @@
 
       html += '<div class="ljb-form-card" data-root="' + esc(network.root) + '">';
       html += '<div class="ljb-form-title">' + title + "</div>";
+
+      var current = network.password;
+      html +=
+        '<div class="ljb-field"><span>Password WiFi saat ini</span>';
+      if (current) {
+        html +=
+          '<div class="ljb-current-pass"><input class="ljb-cur-pass" type="text" readonly value="' +
+          esc(current) +
+          '"><button type="button" class="ljb-btn ljb-btn-sm" data-ljb-action="copy-pass" title="Salin password">Salin</button></div>';
+      } else {
+        html +=
+          '<div class="ljb-pass-na">Tidak tersedia — ONT tidak mengirimkan password via TR-069. Isi kolom password baru lalu Simpan agar password tersimpan di ACS.</div>';
+      }
+      html += "</div>";
+
       html +=
         '<label class="ljb-field"><span>SSID</span><input class="ljb-ssid" type="text" maxlength="32" value="' +
         esc(network.ssid || "") +
@@ -794,6 +870,25 @@
     else if (action === "reboot") doReboot(actionButton);
     else if (action === "save-wifi") doSaveWifi(actionButton);
     else if (action === "save-pppoe") doSavePppoe(actionButton);
+    else if (action === "copy-pass") {
+      var form = closest(actionButton, ".ljb-form-card");
+      var input = form && form.querySelector(".ljb-cur-pass");
+      if (!input) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(
+          function () {
+            setStatus("Password WiFi disalin.", "success");
+          },
+          function () {
+            input.select();
+            setStatus("Password dipilih — tekan Ctrl+C.", "success");
+          },
+        );
+      } else {
+        input.select();
+        setStatus("Password dipilih — tekan Ctrl+C.", "success");
+      }
+    }
   }
 
   function ensureUi() {

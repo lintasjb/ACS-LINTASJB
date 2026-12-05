@@ -57,6 +57,11 @@ const entries = [
     _id: "ui.index.9.parameter",
     value: "VirtualParameters.ConnectedClients",
   },
+  { _id: "ui.index.10.label", value: "'Vendor'" },
+  {
+    _id: "ui.index.10.parameter",
+    value: "VirtualParameters.Manufacturer",
+  },
 
   // --- Halaman detail perangkat --------------------------------------------
   { _id: "ui.device.0.type", value: "'tags'" },

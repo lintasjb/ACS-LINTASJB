@@ -18,6 +18,18 @@ function setIfPresent(path, value) {
   return true;
 }
 
+// CPE (Huawei, CIOT, dll.) umumnya mengembalikan KeyPassphrase kosong via
+// TR-069. Simpan password yang baru saja kita set ke parameter lokal
+// GenieACS agar Panel ONT bisa menampilkannya kembali.
+function rememberPassword(root, passphrase) {
+  if (!passphrase) return;
+  const parts = String(root).split(".").filter(Boolean);
+  const idx = parts[parts.length - 1] || "1";
+  const store = "InternetGatewayDevice.DeviceInfo.X_LJB_WifiPassword_" + idx;
+  declare(store, { value: Date.now() });
+  declare(store, null, { value: passphrase, writable: true });
+}
+
 let root = String(args[0] || "").trim();
 const ssid = String(args[1] || "").trim();
 const passphrase = String(args[2] || "");
@@ -45,6 +57,7 @@ if (!root) {
       const keyPath =
         "Device.WiFi.AccessPoint." + idx + ".Security.KeyPassphrase";
       if (setIfPresent(keyPath, passphrase)) changed++;
+      rememberPassword(root, passphrase);
     }
   } else {
     // TR-098
@@ -60,6 +73,7 @@ if (!root) {
         if (setIfPresent(path, passphrase)) keyChanged = true;
       }
       if (keyChanged) changed++;
+      rememberPassword(root, passphrase);
     }
   }
 
