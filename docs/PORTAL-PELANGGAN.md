@@ -37,7 +37,8 @@ sertifikat domain ACS yang sudah ada.
 - **Username**: username PPPoE yang terpasang di ONT
   (`VirtualParameters.PPPoEUsername`).
 - **Kata sandi awal**: 6 karakter terakhir nomor seri ONT, huruf besar
-  (mis. serial `CIOT17DE7830` → `DE7830`).
+  (mis. serial `CIOT17DE7830` → `DE7830`). Bila ONT tidak mengirim
+  `DeviceID.SerialNumber`, portal mengambil bagian serial dari Device ID.
 - Akun dibuat otomatis dari GenieACS (sinkronisasi tiap 5 menit dan saat login
   pertama). Tidak ada data pelanggan tambahan yang perlu diisi.
 

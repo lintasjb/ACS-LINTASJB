@@ -102,10 +102,22 @@ function verifyPassword(password, stored) {
 
 function deviceSerial(device) {
   const sn = device && device.DeviceID && device.DeviceID.SerialNumber;
-  if (sn && typeof sn === 'object') {
-    return String(sn._value === undefined || sn._value === null ? '' : sn._value);
-  }
-  return String(sn || '');
+  const direct =
+    sn && typeof sn === 'object'
+      ? String(sn._value === undefined || sn._value === null ? '' : sn._value)
+      : String(sn || '');
+  if (direct.trim()) return direct.trim();
+
+  const vpSn =
+    device && device.VirtualParameters && device.VirtualParameters.SerialNumber;
+  if (vpSn && typeof vpSn === 'object' && vpSn._value) return String(vpSn._value);
+  if (vpSn && typeof vpSn === 'string') return vpSn;
+
+  // Sebagian ONT (mis. CIOT/ZTE) tidak mengirim DeviceID.SerialNumber.
+  // DeviceID.ID berformat "<OUI>-<ProductClass>-<Serial>"; ambil bagian akhir.
+  const id = String((device && device._id) || '');
+  const parts = id.split('-');
+  return parts.length >= 2 ? parts[parts.length - 1] : '';
 }
 
 function initialPasswordFor(device) {
@@ -143,6 +155,7 @@ const LIST_PROJECTION = [
   'DeviceID.ID',
   'DeviceID.SerialNumber',
   'Events.Inform',
+  'VirtualParameters.SerialNumber',
   'VirtualParameters.PPPoEUsername',
   'VirtualParameters.DeviceStatus',
   'VirtualParameters.WifiSSID',
@@ -185,11 +198,18 @@ async function getDeviceList(force) {
   return deviceListCache.items;
 }
 
+function parseTimestamp(value) {
+  if (value === undefined || value === null || value === '') return 0;
+  const n = Number(value);
+  if (Number.isFinite(n) && n > 0) return n;
+  const parsed = Date.parse(String(value));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 function deviceInformTime(device) {
   const inform =
     device && device.Events && device.Events.Inform && device.Events.Inform._value;
-  const n = Number(inform);
-  return Number.isFinite(n) ? n : 0;
+  return parseTimestamp(inform);
 }
 
 async function findDeviceByPppoe(username) {
@@ -550,7 +570,8 @@ async function buildState(session) {
   const doc = await getDeviceDoc(account.deviceId, false);
   const wifi = extractWifi(doc);
   const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
-  const inform = Number(vpValue(doc, 'LastInform') || 0) || deviceInformTime(doc);
+  const inform =
+    parseTimestamp(vpValue(doc, 'LastInform')) || deviceInformTime(doc);
 
   return {
     user: { username: account.username },
