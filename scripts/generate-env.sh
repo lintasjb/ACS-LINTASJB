@@ -69,6 +69,16 @@ else
   ACS_PUBLIC_URL="http://${ACS_DOMAIN}:${CWMP_PORT}/"
 fi
 
+# Portal pelanggan: default subdomain "pelanggan.<domain>" (hanya untuk domain,
+# bukan IP). Bisa ditimpa lewat PORTAL_DOMAIN.
+if [ -n "${PORTAL_DOMAIN:-}" ]; then
+  PORTAL_DOMAIN="$PORTAL_DOMAIN"
+elif printf '%s' "$ACS_DOMAIN" | grep -Eq '^[0-9.]+$'; then
+  PORTAL_DOMAIN=""
+else
+  PORTAL_DOMAIN="pelanggan.${ACS_DOMAIN}"
+fi
+
 MONGO_ROOT_PASSWORD="${MONGO_ROOT_PASSWORD:-$(openssl rand -hex 24)}"
 MONGO_APP_PASSWORD="${MONGO_APP_PASSWORD:-$(openssl rand -hex 24)}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-20)}"
@@ -106,6 +116,7 @@ replace "__LETSENCRYPT_EMAIL__" "$LETSENCRYPT_EMAIL"
 replace "__ACS_PUBLIC_URL__" "$ACS_PUBLIC_URL"
 replace "__PUBLIC_UI_URL__" "$PUBLIC_UI_URL"
 replace "__PUBLIC_FS_URL__" "$PUBLIC_FS_URL"
+replace "__PORTAL_DOMAIN__" "$PORTAL_DOMAIN"
 replace "__MONGO_ROOT_PASSWORD__" "$MONGO_ROOT_PASSWORD"
 replace "__MONGO_APP_PASSWORD__" "$MONGO_APP_PASSWORD"
 replace "__ADMIN_PASSWORD__" "$ADMIN_PASSWORD"
@@ -123,6 +134,7 @@ cat <<EOF
   UI (HTTPS)        : ${PUBLIC_UI_URL}
   CWMP (CPE)        : ${ACS_PUBLIC_URL}
   File server       : ${PUBLIC_FS_URL}
+  Portal pelanggan  : $([ -n "$PORTAL_DOMAIN" ] && printf 'https://%s' "$PORTAL_DOMAIN" || printf 'https://%s/pelanggan/' "$ACS_DOMAIN")
 
   Admin UI          : ${ADMIN_USER:-admin}
   Password admin    : ${ADMIN_PASSWORD}

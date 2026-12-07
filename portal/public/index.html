@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Portal Pelanggan — Lintas Jaringan Bersama</title>
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap">
+        <img class="brand-logo" src="logo.png" alt="Lintas Jaringan Bersama" />
+        <div class="brand-text">
+          <strong id="brand-name">LINTAS JARINGAN BERSAMA</strong>
+          <span>Portal Pelanggan</span>
+        </div>
+        <button type="button" id="logout-btn" class="ghost hidden">Keluar</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <!-- LOGIN -->
+      <section id="login-view" class="card login-card">
+        <h1>Masuk ke Portal</h1>
+        <p class="muted">
+          Gunakan <strong>username PPPoE</strong> dan kata sandi Anda.
+        </p>
+        <form id="login-form" autocomplete="on">
+          <label for="username">Username PPPoE</label>
+          <input id="username" name="username" type="text" autocomplete="username"
+                 autocapitalize="none" spellcheck="false" required />
+
+          <label for="password">Kata Sandi</label>
+          <div class="input-group">
+            <input id="password" name="password" type="password" autocomplete="current-password" required />
+            <button type="button" class="toggle" data-target="password" aria-label="Tampilkan kata sandi">Lihat</button>
+          </div>
+
+          <p id="login-error" class="alert error hidden" role="alert"></p>
+          <button type="submit" class="primary" id="login-submit">Masuk</button>
+        </form>
+        <p class="hint">
+          Kata sandi awal: <strong>6 karakter terakhir nomor seri ONT</strong>
+          (huruf besar). Nomor seri tertera pada stiker perangkat.
+        </p>
+      </section>
+
+      <!-- DASHBOARD -->
+      <section id="app-view" class="hidden">
+        <div class="hello">
+          <div>
+            <p class="muted small">Selamat datang,</p>
+            <h1 id="greeting">Pelanggan</h1>
+          </div>
+          <span id="status-pill" class="pill">Memuat…</span>
+        </div>
+
+        <section class="card">
+          <h2>Perangkat</h2>
+          <div class="grid">
+            <div class="stat">
+              <span class="stat-label">Model</span>
+              <span class="stat-value" id="st-model">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Terakhir terhubung</span>
+              <span class="stat-value" id="st-inform">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Redaman optik (Rx)</span>
+              <span class="stat-value" id="st-rx">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Suhu ONT</span>
+              <span class="stat-value" id="st-temp">—</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>WiFi Saya</h2>
+          <div id="band-list" class="bands"></div>
+
+          <form id="wifi-form" class="wifi-form">
+            <label for="ssid">Nama WiFi</label>
+            <input id="ssid" type="text" maxlength="32" placeholder="Nama WiFi baru" required />
+            <p class="hint">Berlaku untuk 2.4G dan 5G sekaligus.</p>
+
+            <label for="new-pass">Kata sandi WiFi baru</label>
+            <div class="input-group">
+              <input id="new-pass" type="password" minlength="8" maxlength="63"
+                     placeholder="Kosongkan bila tidak diganti" autocomplete="new-password" />
+              <button type="button" class="toggle" data-target="new-pass" aria-label="Tampilkan kata sandi">Lihat</button>
+            </div>
+
+            <label for="confirm-pass">Ulangi kata sandi WiFi baru</label>
+            <input id="confirm-pass" type="password" minlength="8" maxlength="63"
+                   placeholder="Ulangi kata sandi" autocomplete="new-password" />
+
+            <p class="hint">Minimal 8 karakter. Perangkat yang tersambung WiFi akan terputus dan perlu tersambung ulang.</p>
+
+            <p id="wifi-message" class="alert hidden" role="status"></p>
+            <button type="submit" class="primary" id="wifi-submit">Simpan Perubahan</button>
+          </form>
+        </section>
+
+        <p class="hint center" id="support-text"></p>
+      </section>
+    </main>
+
+    <footer class="foot wrap">
+      <span>© <span id="year"></span> Lintas Jaringan Bersama</span>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

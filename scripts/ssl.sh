@@ -23,6 +23,11 @@ set +a
 
 DOMAIN="${ACS_DOMAIN:?ACS_DOMAIN belum diisi di .env}"
 EMAIL="${LETSENCRYPT_EMAIL:-}"
+PORTAL_DOMAIN="${PORTAL_DOMAIN:-}"
+DOMAINS=(-d "$DOMAIN")
+if [ -n "$PORTAL_DOMAIN" ] && [ "$PORTAL_DOMAIN" != "$DOMAIN" ]; then
+  DOMAINS+=(-d "$PORTAL_DOMAIN")
+fi
 
 if [ -z "$EMAIL" ]; then
   echo "ERROR: LETSENCRYPT_EMAIL kosong di .env." >&2
@@ -40,13 +45,13 @@ docker compose up -d nginx
 
 mkdir -p data/certbot/www data/certbot/conf data/certs
 
-echo "[lintasjbACS] Meminta sertifikat untuk ${DOMAIN}..."
+echo "[lintasjbACS] Meminta sertifikat untuk ${DOMAIN}${PORTAL_DOMAIN:+ dan ${PORTAL_DOMAIN}}..."
 docker run --rm \
   -v "$ROOT_DIR/data/certbot/conf:/etc/letsencrypt" \
   -v "$ROOT_DIR/data/certbot/www:/var/www/certbot" \
   certbot/certbot certonly \
   --webroot -w /var/www/certbot \
-  -d "$DOMAIN" \
+  "${DOMAINS[@]}" \
   --email "$EMAIL" \
   --agree-tos --no-eff-email \
   --non-interactive

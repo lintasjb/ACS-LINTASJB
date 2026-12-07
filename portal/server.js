@@ -1,0 +1,896 @@
+'use strict';
+
+// =============================================================================
+//  lintasjbACS — Portal Pelanggan
+//  Pelanggan hanya bisa: login, melihat status ONT, mengubah nama WiFi (SSID)
+//  dan kata sandi WiFi. Tidak ada akses ke parameter TR-069 lain.
+//
+//  Tanpa dependensi eksternal (Node.js >= 20).
+//  Parameter ditulis lewat provision `wifi_set` yang sudah teruji di Panel ONT,
+//  sehingga hanya path yang benar-benar ada di perangkat yang diubah.
+// =============================================================================
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const CFG = {
+  port: Number(process.env.PORT || 8090),
+  nbi: String(process.env.NBI_URL || 'http://genieacs-nbi:7557').replace(/\/+$/, ''),
+  dataDir: process.env.DATA_DIR || '/data',
+  brand: process.env.BRAND_NAME || 'LINTAS JARINGAN BERSAMA',
+  support: process.env.PORTAL_SUPPORT_TEXT || 'Hubungi admin Lintas Jaringan Bersama bila perlu bantuan.',
+  cookieSecure: String(process.env.PORTAL_COOKIE_SECURE || 'true') === 'true',
+  sessionTtlMs: Number(process.env.PORTAL_SESSION_MINUTES || 30) * 60 * 1000,
+  initialMode: String(process.env.PORTAL_INITIAL_PASSWORD_MODE || 'serial6'),
+  initialFixed: String(process.env.PORTAL_INITIAL_PASSWORD || ''),
+  maxLoginFails: Number(process.env.PORTAL_MAX_LOGIN_FAILS || 10),
+};
+
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const USERS_FILE = path.join(CFG.dataDir, 'customers.json');
+const AUDIT_FILE = path.join(CFG.dataDir, 'audit.log');
+const COOKIE_NAME = 'ljb_portal';
+const SESSION_GRACE_MS = CFG.sessionTtlMs;
+
+// ---------------------------------------------------------------------------
+//  Utilitas umum
+// ---------------------------------------------------------------------------
+function log() {
+  const args = Array.from(arguments);
+  console.log(new Date().toISOString(), ...args);
+}
+
+function normalizeUser(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function nowMs() {
+  return Date.now();
+}
+
+function timingSafeEqualStr(a, b) {
+  const ba = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// ---------------------------------------------------------------------------
+//  Akun pelanggan (file JSON, bukan Mongo, agar portal tetap ringan)
+// ---------------------------------------------------------------------------
+let users = {};
+
+function loadUsers() {
+  try {
+    fs.mkdirSync(CFG.dataDir, { recursive: true });
+    if (fs.existsSync(USERS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+      users = parsed && typeof parsed.users === 'object' ? parsed.users : {};
+    }
+  } catch (err) {
+    log('[portal] gagal membaca customers.json:', err.message);
+    users = {};
+  }
+}
+
+function saveUsers() {
+  const tmp = USERS_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, updatedAt: nowMs(), users }, null, 2), 'utf8');
+  fs.renameSync(tmp, USERS_FILE);
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(String(password), salt, 32);
+  return 'scrypt$' + salt.toString('base64') + '$' + hash.toString('base64');
+}
+
+function verifyPassword(password, stored) {
+  try {
+    const parts = String(stored || '').split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const salt = Buffer.from(parts[1], 'base64');
+    const expected = Buffer.from(parts[2], 'base64');
+    const actual = crypto.scryptSync(String(password), salt, expected.length);
+    return crypto.timingSafeEqual(actual, expected);
+  } catch (err) {
+    return false;
+  }
+}
+
+function deviceSerial(device) {
+  const sn = device && device.DeviceID && device.DeviceID.SerialNumber;
+  if (sn && typeof sn === 'object') {
+    return String(sn._value === undefined || sn._value === null ? '' : sn._value);
+  }
+  return String(sn || '');
+}
+
+function initialPasswordFor(device) {
+  if (CFG.initialMode === 'fixed' && CFG.initialFixed) return CFG.initialFixed;
+  const cleaned = deviceSerial(device).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return cleaned.slice(-6) || 'LINTAS';
+}
+
+function ensureAccount(userKey, username, device) {
+  let account = users[userKey];
+  if (!account) {
+    account = {
+      username: String(username),
+      deviceId: device._id,
+      serial: deviceSerial(device),
+      passwordHash: hashPassword(initialPasswordFor(device)),
+      createdAt: nowMs(),
+      lastLoginAt: 0,
+      lastChangeAt: 0,
+    };
+    users[userKey] = account;
+    saveUsers();
+    log('[portal] akun baru:', userKey, '->', device._id);
+  } else if (account.deviceId !== device._id) {
+    account.deviceId = device._id;
+    saveUsers();
+  }
+  return account;
+}
+
+// ---------------------------------------------------------------------------
+//  Klien NBI GenieACS
+// ---------------------------------------------------------------------------
+const LIST_PROJECTION = [
+  'DeviceID.ID',
+  'DeviceID.SerialNumber',
+  'Events.Inform',
+  'VirtualParameters.PPPoEUsername',
+  'VirtualParameters.DeviceStatus',
+  'VirtualParameters.WifiSSID',
+  'VirtualParameters.WifiSSID5G',
+  'VirtualParameters.OpticalRxPower',
+  'VirtualParameters.OpticalTxPower',
+  'VirtualParameters.OntTemperature',
+  'VirtualParameters.Manufacturer',
+  'VirtualParameters.ModelName',
+].join(',');
+
+async function nbiFetch(pathname, options) {
+  const opts = Object.assign({}, options);
+  opts.headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
+  opts.signal = AbortSignal.timeout(20000);
+  const res = await fetch(CFG.nbi + pathname, opts);
+  const text = await res.text();
+  if (!res.ok) {
+    const err = new Error('NBI ' + res.status + ': ' + text.slice(0, 200));
+    err.status = 502;
+    throw err;
+  }
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+let deviceListCache = { at: 0, items: [] };
+
+async function getDeviceList(force) {
+  const fresh = nowMs() - deviceListCache.at < 30000;
+  if (!force && fresh && deviceListCache.items.length) return deviceListCache.items;
+  const list = await nbiFetch(
+    '/devices/?' +
+      new URLSearchParams({ projection: LIST_PROJECTION, limit: '5000' }).toString(),
+  );
+  deviceListCache = { at: nowMs(), items: Array.isArray(list) ? list : [] };
+  return deviceListCache.items;
+}
+
+function deviceInformTime(device) {
+  const inform =
+    device && device.Events && device.Events.Inform && device.Events.Inform._value;
+  const n = Number(inform);
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function findDeviceByPppoe(username) {
+  const key = normalizeUser(username);
+  if (!key) return null;
+  const list = await getDeviceList(false);
+  const matches = list.filter(function (d) {
+    const vp = d.VirtualParameters || {};
+    const pppoe = vp.PPPoEUsername && vp.PPPoEUsername._value;
+    return normalizeUser(pppoe) === key;
+  });
+  if (!matches.length) return null;
+  matches.sort(function (a, b) {
+    return deviceInformTime(b) - deviceInformTime(a);
+  });
+  return matches[0];
+}
+
+const docCache = new Map();
+
+async function getDeviceDoc(deviceId, force) {
+  const cached = docCache.get(deviceId);
+  if (!force && cached && nowMs() - cached.at < 20000) return cached.doc;
+  const arr = await nbiFetch(
+    '/devices/?' + new URLSearchParams({ query: JSON.stringify({ _id: deviceId }) }).toString(),
+  );
+  const doc = Array.isArray(arr) && arr.length ? arr[0] : null;
+  if (!doc) {
+    const err = new Error('Perangkat tidak ditemukan');
+    err.status = 404;
+    throw err;
+  }
+  if (docCache.size > 30) docCache.clear();
+  docCache.set(deviceId, { at: nowMs(), doc });
+  return doc;
+}
+
+// ---------------------------------------------------------------------------
+//  Ekstraksi WiFi dari dokumen perangkat
+// ---------------------------------------------------------------------------
+function flattenLeaves(node, prefix, out) {
+  if (!node || typeof node !== 'object') return out;
+  if (Object.prototype.hasOwnProperty.call(node, '_value')) {
+    out.set(prefix, node._value);
+    return out;
+  }
+  for (const key of Object.keys(node)) {
+    if (key.charAt(0) === '_') continue;
+    flattenLeaves(node[key], prefix ? prefix + '.' + key : key, out);
+  }
+  return out;
+}
+
+function isTruthy(value) {
+  return /^(true|1)$/i.test(String(value === undefined || value === null ? '' : value));
+}
+
+function looksLike5g(root) {
+  const std = String(root.standard || '').toLowerCase();
+  if (/11ac|11ax|ac|ax/.test(std)) return true;
+  if (/5g/.test(std)) return true;
+  return Number(root.index) >= 5;
+}
+
+function extractWifi(doc) {
+  const flat = flattenLeaves(doc, '', new Map());
+  const roots = [];
+  const seen = new Set();
+
+  for (const entry of flat) {
+    const p = entry[0];
+    const m = p.match(/^(InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.(\d+))\.SSID$/);
+    if (!m || seen.has(m[1])) continue;
+    seen.add(m[1]);
+    roots.push({
+      root: m[1],
+      index: Number(m[2]),
+      ssid: String(entry[1] === undefined || entry[1] === null ? '' : entry[1]),
+      enable: flat.get(m[1] + '.Enable'),
+      standard:
+        flat.get(m[1] + '.Standard') ||
+        flat.get(m[1] + '.OperatingFrequencyMode') ||
+        flat.get(m[1] + '.X_CT-COM_OperatingFrequencyMode') ||
+        '',
+    });
+  }
+
+  if (!roots.length) {
+    for (const entry of flat) {
+      const p = entry[0];
+      const m = p.match(/^(Device\.WiFi\.SSID\.(\d+))\.SSID$/);
+      if (!m || seen.has(m[1])) continue;
+      seen.add(m[1]);
+      roots.push({
+        root: m[1],
+        index: Number(m[2]),
+        ssid: String(entry[1] === undefined || entry[1] === null ? '' : entry[1]),
+        enable: flat.get(m[1] + '.Enable'),
+        standard: '',
+      });
+    }
+  }
+
+  roots.sort(function (a, b) {
+    return a.index - b.index;
+  });
+
+  const enabled = roots.filter(function (r) {
+    return r.enable === undefined || isTruthy(r.enable);
+  });
+  const pool = enabled.length ? enabled : roots;
+
+  const band24 = pool.filter(function (r) {
+    return !looksLike5g(r);
+  });
+  const band5 = pool.filter(looksLike5g);
+
+  const selected = [];
+  if (band24.length) selected.push(band24[0]);
+  if (band5.length) selected.push(band5[0]);
+  if (!selected.length && roots.length) selected.push(roots[0]);
+
+  return {
+    roots: roots,
+    selected: selected,
+    bands: selected.map(function (r) {
+      return { band: looksLike5g(r) ? '5G' : '2.4G', ssid: r.ssid, root: r.root };
+    }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+//  Sesi & keamanan
+// ---------------------------------------------------------------------------
+const sessions = new Map();
+const loginFails = new Map();
+
+function newSession(username, key) {
+  const sid = crypto.randomBytes(32).toString('base64url');
+  const session = {
+    sid,
+    key,
+    username,
+    csrf: crypto.randomBytes(24).toString('base64url'),
+    createdAt: nowMs(),
+    lastSeen: nowMs(),
+  };
+  sessions.set(sid, session);
+  return session;
+}
+
+function parseCookies(header) {
+  const out = {};
+  String(header || '')
+    .split(';')
+    .forEach(function (part) {
+      const idx = part.indexOf('=');
+      if (idx < 0) return;
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      if (k) out[k] = decodeURIComponent(v);
+    });
+  return out;
+}
+
+function getSession(req) {
+  const sid = parseCookies(req.headers.cookie)[COOKIE_NAME];
+  if (!sid) return null;
+  const session = sessions.get(sid);
+  if (!session) return null;
+  if (nowMs() - session.lastSeen > SESSION_GRACE_MS) {
+    sessions.delete(sid);
+    return null;
+  }
+  session.lastSeen = nowMs();
+  return session;
+}
+
+function cookieHeader(sid, maxAgeSeconds) {
+  const parts = [
+    COOKIE_NAME + '=' + encodeURIComponent(sid),
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=' + maxAgeSeconds,
+  ];
+  if (CFG.cookieSecure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function clientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket.remoteAddress || 'unknown';
+}
+
+function failKey(ip, userKey) {
+  return ip + '|' + userKey;
+}
+
+function isLocked(ip, userKey) {
+  const rec = loginFails.get(failKey(ip, userKey));
+  return Boolean(rec && rec.lockedUntil && rec.lockedUntil > nowMs());
+}
+
+function registerFail(ip, userKey) {
+  const key = failKey(ip, userKey);
+  const rec = loginFails.get(key) || { count: 0, firstAt: nowMs(), lockedUntil: 0 };
+  if (nowMs() - rec.firstAt > 15 * 60 * 1000) {
+    rec.count = 0;
+    rec.firstAt = nowMs();
+  }
+  rec.count += 1;
+  if (rec.count >= CFG.maxLoginFails) rec.lockedUntil = nowMs() + 15 * 60 * 1000;
+  loginFails.set(key, rec);
+}
+
+function clearFails(ip, userKey) {
+  loginFails.delete(failKey(ip, userKey));
+}
+
+setInterval(function () {
+  const t = nowMs();
+  for (const entry of sessions) {
+    if (t - entry[1].lastSeen > SESSION_GRACE_MS) sessions.delete(entry[0]);
+  }
+  for (const entry of loginFails) {
+    const rec = entry[1];
+    if (t - rec.firstAt > 60 * 60 * 1000) loginFails.delete(entry[0]);
+  }
+}, 60 * 1000).unref();
+
+// ---------------------------------------------------------------------------
+//  Audit log (tanpa kata sandi)
+// ---------------------------------------------------------------------------
+function audit(entry) {
+  try {
+    fs.appendFileSync(AUDIT_FILE, JSON.stringify(entry) + '\n', 'utf8');
+  } catch (err) {
+    log('[portal] gagal menulis audit:', err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Validasi
+// ---------------------------------------------------------------------------
+function validateSsid(value) {
+  const ssid = String(value === undefined || value === null ? '' : value);
+  if (!ssid) return { ok: false, error: 'Nama WiFi tidak boleh kosong.' };
+  if (ssid.length > 32) return { ok: false, error: 'Nama WiFi maksimal 32 karakter.' };
+  if (ssid !== ssid.trim()) {
+    return { ok: false, error: 'Nama WiFi tidak boleh diawali/diakhiri spasi.' };
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f<>"]/.test(ssid)) {
+    return { ok: false, error: 'Nama WiFi mengandung karakter yang tidak diperbolehkan.' };
+  }
+  return { ok: true, value: ssid };
+}
+
+function validatePassword(value) {
+  const pass = String(value === undefined || value === null ? '' : value);
+  if (pass.length < 8 || pass.length > 63) {
+    return { ok: false, error: 'Kata sandi WiFi harus 8-63 karakter.' };
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(pass)) {
+    return { ok: false, error: 'Kata sandi WiFi mengandung karakter yang tidak diperbolehkan.' };
+  }
+  if (pass !== pass.trim() && (pass.startsWith(' ') || pass.endsWith(' '))) {
+    return { ok: false, error: 'Kata sandi WiFi tidak boleh diawali/diakhiri spasi.' };
+  }
+  return { ok: true, value: pass };
+}
+
+// ---------------------------------------------------------------------------
+//  HTTP helpers
+// ---------------------------------------------------------------------------
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+}
+
+function readJson(req, limit) {
+  return new Promise(function (resolve, reject) {
+    let size = 0;
+    const chunks = [];
+    req.on('data', function (chunk) {
+      size += chunk.length;
+      if (size > (limit || 16384)) {
+        const err = new Error('Body terlalu besar');
+        err.status = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', function () {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch (err) {
+        const e = new Error('JSON tidak valid');
+        e.status = 400;
+        reject(e);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const staticFiles = new Map();
+
+function loadStatic(name, contentType) {
+  const file = path.join(PUBLIC_DIR, name);
+  staticFiles.set('/' + name, {
+    body: fs.readFileSync(file),
+    type: contentType,
+  });
+}
+
+function serveStatic(res, pathname) {
+  const entry = staticFiles.get(pathname);
+  if (!entry) return false;
+  res.writeHead(200, {
+    'Content-Type': entry.type,
+    'Content-Length': entry.body.length,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy':
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY',
+  });
+  res.end(entry.body);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  State perangkat untuk pelanggan
+// ---------------------------------------------------------------------------
+function vpValue(doc, name) {
+  const vp = doc && doc.VirtualParameters && doc.VirtualParameters[name];
+  if (!vp) return null;
+  return vp._value === undefined ? null : vp._value;
+}
+
+async function buildState(session) {
+  const account = users[session.key];
+  if (!account) return { error: 'Akun tidak ditemukan. Silakan login ulang.' };
+
+  const doc = await getDeviceDoc(account.deviceId, false);
+  const wifi = extractWifi(doc);
+  const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
+  const inform = Number(vpValue(doc, 'LastInform') || 0) || deviceInformTime(doc);
+
+  return {
+    user: { username: account.username },
+    device: {
+      online: status === 'online',
+      status: status || 'unknown',
+      manufacturer: vpValue(doc, 'Manufacturer') || '',
+      model: vpValue(doc, 'ModelName') || '',
+      rx: vpValue(doc, 'OpticalRxPower'),
+      tx: vpValue(doc, 'OpticalTxPower'),
+      temperature: vpValue(doc, 'OntTemperature'),
+      lastInform: inform || null,
+    },
+    wifi: {
+      editable: wifi.selected.length > 0,
+      bands: wifi.bands,
+      primary: wifi.bands.length ? wifi.bands[0].ssid : '',
+    },
+    csrf: session.csrf,
+    brand: CFG.brand,
+    support: CFG.support,
+  };
+}
+
+// ---------------------------------------------------------------------------
+//  Handler
+// ---------------------------------------------------------------------------
+async function handleLogin(req, res) {
+  const body = await readJson(req);
+  const username = String(body.username || '').trim();
+  const password = String(body.password || '');
+  const key = normalizeUser(username);
+  const ip = clientIp(req);
+
+  if (!username || !password) {
+    return sendJson(res, 400, { error: 'Username dan kata sandi wajib diisi.' });
+  }
+  if (isLocked(ip, key)) {
+    return sendJson(res, 429, {
+      error: 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.',
+    });
+  }
+
+  let device = null;
+  try {
+    device = await findDeviceByPppoe(username);
+  } catch (err) {
+    log('[portal] NBI error saat login:', err.message);
+    return sendJson(res, 503, { error: 'Layanan sedang sibuk. Coba beberapa saat lagi.' });
+  }
+
+  if (!device) {
+    registerFail(ip, key);
+    await new Promise(function (r) {
+      setTimeout(r, 250);
+    });
+    return sendJson(res, 401, {
+      error: 'Akun tidak ditemukan. Periksa kembali username PPPoE Anda.',
+    });
+  }
+
+  const account = ensureAccount(key, username, device);
+  if (!verifyPassword(password, account.passwordHash)) {
+    registerFail(ip, key);
+    await new Promise(function (r) {
+      setTimeout(r, 250);
+    });
+    return sendJson(res, 401, { error: 'Kata sandi salah.' });
+  }
+
+  clearFails(ip, key);
+  account.lastLoginAt = nowMs();
+  saveUsers();
+
+  const session = newSession(account.username, key);
+  res.setHeader('Set-Cookie', cookieHeader(session.sid, Math.floor(CFG.sessionTtlMs / 1000)));
+  audit({ t: nowMs(), action: 'login', user: key, ip: ip });
+  return sendJson(res, 200, { ok: true });
+}
+
+async function handleLogout(req, res) {
+  const session = getSession(req);
+  if (session) {
+    sessions.delete(session.sid);
+    audit({ t: nowMs(), action: 'logout', user: session.key, ip: clientIp(req) });
+  }
+  res.setHeader('Set-Cookie', cookieHeader('', 0));
+  return sendJson(res, 200, { ok: true });
+}
+
+async function handleState(req, res) {
+  const session = getSession(req);
+  if (!session) return sendJson(res, 401, { error: 'Silakan login.' });
+  try {
+    const state = await buildState(session);
+    if (state.error) return sendJson(res, 401, { error: state.error });
+    return sendJson(res, 200, state);
+  } catch (err) {
+    log('[portal] gagal memuat state:', err.message);
+    if (err.status === 404) {
+      return sendJson(res, 404, { error: 'Perangkat Anda belum terhubung ke jaringan.' });
+    }
+    return sendJson(res, 503, { error: 'Gagal membaca data perangkat. Coba lagi.' });
+  }
+}
+
+async function handleWifi(req, res) {
+  const session = getSession(req);
+  if (!session) return sendJson(res, 401, { error: 'Silakan login.' });
+
+  const body = await readJson(req);
+  if (!body.csrf || !timingSafeEqualStr(body.csrf, session.csrf)) {
+    return sendJson(res, 403, { error: 'Sesi tidak valid. Muat ulang halaman.' });
+  }
+
+  const rawSsid = String(body.ssid === undefined || body.ssid === null ? '' : body.ssid);
+  const rawPassword = String(body.password === undefined || body.password === null ? '' : body.password);
+  const wantSsid = rawSsid.length > 0;
+  const wantPassword = rawPassword.length > 0;
+
+  if (!wantSsid && !wantPassword) {
+    return sendJson(res, 400, { error: 'Tidak ada perubahan untuk disimpan.' });
+  }
+
+  let ssid = '';
+  if (wantSsid) {
+    const check = validateSsid(rawSsid);
+    if (!check.ok) return sendJson(res, 400, { error: check.error });
+    ssid = check.value;
+  }
+
+  let password = '';
+  if (wantPassword) {
+    const check = validatePassword(rawPassword);
+    if (!check.ok) return sendJson(res, 400, { error: check.error });
+    password = check.value;
+  }
+
+  const account = users[session.key];
+  if (!account) return sendJson(res, 401, { error: 'Akun tidak ditemukan.' });
+
+  let doc;
+  try {
+    doc = await getDeviceDoc(account.deviceId, true);
+  } catch (err) {
+    log('[portal] gagal membaca perangkat:', err.message);
+    return sendJson(res, 404, { error: 'Perangkat Anda belum terhubung ke jaringan.' });
+  }
+
+  const wifi = extractWifi(doc);
+  if (!wifi.selected.length) {
+    return sendJson(res, 409, {
+      error: 'Perangkat Anda belum mendukung pengaturan WiFi melalui portal.',
+    });
+  }
+
+  // Hanya path WiFi milik perangkat ini; tidak ada path dari klien yang dipakai.
+  const tasks = wifi.selected.map(function (target) {
+    return {
+      name: 'provisions',
+      provisions: [
+        ['wifi_set', target.root, wantSsid ? ssid : target.ssid, wantPassword ? password : ''],
+      ],
+    };
+  });
+
+  // Connection request mempercepat penerapan, tetapi bisa menggantung bila ONT
+  // tidak terjangkau (CGNAT). Default: cukup tunggu Inform berikutnya (<=60 dtk).
+  const wantConnectionRequest =
+    String(process.env.PORTAL_CONNECTION_REQUEST || 'false') === 'true';
+  const url =
+    '/devices/' +
+    encodeURIComponent(account.deviceId) +
+    '/tasks' +
+    (wantConnectionRequest ? '?connection_request' : '');
+
+  let created = null;
+  let connectionRequestTimedOut = false;
+  try {
+    created = await nbiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(tasks),
+    });
+  } catch (err) {
+    const aborted = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    if (wantConnectionRequest && aborted) {
+      // Task biasanya sudah dibuat sebelum ACS mencoba menghubungi ONT.
+      connectionRequestTimedOut = true;
+      log('[portal] connection request timeout; task dianggap terkirim:', account.deviceId);
+    } else {
+      log('[portal] gagal membuat task:', err.message);
+      return sendJson(res, 503, {
+        error: 'Perubahan belum bisa dikirim ke perangkat. Coba lagi sebentar lagi.',
+      });
+    }
+  }
+
+  if (Array.isArray(created)) {
+    const failed = created.filter(function (task) {
+      return task && task.status === 'fault';
+    });
+    if (failed.length) {
+      log('[portal] task fault:', JSON.stringify(failed).slice(0, 400));
+      return sendJson(res, 502, {
+        error: 'Perangkat menolak perubahan. Coba lagi atau hubungi admin.',
+      });
+    }
+  }
+
+  docCache.delete(account.deviceId);
+  deviceListCache.at = 0;
+  account.lastChangeAt = nowMs();
+  saveUsers();
+
+  audit({
+    t: nowMs(),
+    action: 'wifi',
+    user: session.key,
+    ip: clientIp(req),
+    ssidChanged: wantSsid,
+    passwordChanged: wantPassword,
+    bands: wifi.bands.map(function (b) {
+      return b.band;
+    }),
+  });
+
+  const online = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase() === 'online';
+  return sendJson(res, 200, {
+    ok: true,
+    bands: wifi.bands.map(function (b) {
+      return b.band;
+    }),
+    online: online,
+    message: connectionRequestTimedOut
+      ? 'Perubahan disimpan. Akan diterapkan otomatis saat perangkat melapor (maks. 1 menit).'
+      : online
+        ? 'Perubahan dikirim. WiFi akan diperbarui dalam beberapa detik.'
+        : 'Perubahan disimpan. Akan diterapkan saat perangkat online (maks. 1 menit setelah menyala).',
+  });
+}
+
+const server = http.createServer(function (req, res) {
+  const started = nowMs();
+  const url = new URL(req.url, 'http://localhost');
+  const pathname = url.pathname;
+
+  res.on('finish', function () {
+    if (pathname !== '/healthz') {
+      log(
+        '[portal]',
+        req.method,
+        pathname,
+        res.statusCode,
+        (nowMs() - started) + 'ms',
+        clientIp(req),
+      );
+    }
+  });
+
+  Promise.resolve()
+    .then(async function () {
+      if (pathname === '/healthz') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        return res.end('ok\n');
+      }
+
+      if (req.method === 'GET' && pathname === '/api/state') return handleState(req, res);
+
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (pathname === '/' || pathname === '/index.html') {
+          return serveStatic(res, '/index.html') || sendJson(res, 404, { error: 'Not found' });
+        }
+        if (serveStatic(res, pathname)) return;
+        return sendJson(res, 404, { error: 'Not found' });
+      }
+
+      if (req.method === 'POST') {
+        if (pathname === '/api/login') return handleLogin(req, res);
+        if (pathname === '/api/logout') return handleLogout(req, res);
+        if (pathname === '/api/wifi') return handleWifi(req, res);
+      }
+
+      return sendJson(res, 404, { error: 'Not found' });
+    })
+    .catch(function (err) {
+      log('[portal] error:', err && err.stack ? err.stack : err);
+      if (!res.headersSent) {
+        sendJson(res, err && err.status ? err.status : 500, {
+          error: err && err.status ? err.message : 'Terjadi kesalahan pada server.',
+        });
+      } else {
+        res.end();
+      }
+    });
+});
+
+// ---------------------------------------------------------------------------
+//  Sinkronisasi akun otomatis dari GenieACS
+// ---------------------------------------------------------------------------
+async function syncAccounts() {
+  try {
+    const list = await getDeviceList(true);
+    let added = 0;
+    for (const device of list) {
+      const vp = device.VirtualParameters || {};
+      const pppoe = vp.PPPoEUsername && vp.PPPoEUsername._value;
+      const key = normalizeUser(pppoe);
+      if (!key) continue;
+      if (users[key]) {
+        if (users[key].deviceId !== device._id) {
+          users[key].deviceId = device._id;
+        }
+        continue;
+      }
+      ensureAccount(key, String(pppoe), device);
+      added += 1;
+    }
+    if (added) {
+      saveUsers();
+      log('[portal] sinkronisasi: ' + added + ' akun baru dari ' + list.length + ' perangkat');
+    }
+  } catch (err) {
+    log('[portal] sinkronisasi gagal:', err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Bootstrap
+// ---------------------------------------------------------------------------
+loadUsers();
+loadStatic('index.html', 'text/html; charset=utf-8');
+loadStatic('app.js', 'application/javascript; charset=utf-8');
+loadStatic('style.css', 'text/css; charset=utf-8');
+loadStatic('logo.png', 'image/png');
+loadStatic('favicon.png', 'image/png');
+
+server.listen(CFG.port, '0.0.0.0', function () {
+  log('[portal] berjalan di :' + CFG.port + ' (NBI ' + CFG.nbi + ', data ' + CFG.dataDir + ')');
+});
+
+setTimeout(syncAccounts, 3000);
+setInterval(syncAccounts, 5 * 60 * 1000).unref();

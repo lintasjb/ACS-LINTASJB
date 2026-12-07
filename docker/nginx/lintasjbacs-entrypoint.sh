@@ -92,3 +92,16 @@ else
 fi
 
 echo "[lintasjbACS] Branding siap: ${brand_name}"
+
+# ---------------------------------------------------------------------------
+# Portal pelanggan (subdomain opsional).
+# Hanya dibuat bila PORTAL_DOMAIN diisi. Sertifikat memakai cert utama; jalankan
+# scripts/ssl.sh setelah DNS subdomain mengarah ke VPS agar cert mencakupnya.
+# ---------------------------------------------------------------------------
+PORTAL_CONF="/etc/nginx/conf.d/portal.conf"
+rm -f "$PORTAL_CONF"
+if [ -n "${PORTAL_DOMAIN:-}" ] && [ -f /opt/lintasjbacs/nginx/portal.conf.template ]; then
+  envsubst '${PORTAL_DOMAIN}' \
+    < /opt/lintasjbacs/nginx/portal.conf.template > "$PORTAL_CONF"
+  echo "[lintasjbACS] Portal pelanggan: https://${PORTAL_DOMAIN}"
+fi

@@ -1,0 +1,13 @@
+{
+  "name": "lintasjbacs-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portal pelanggan lintasjbACS: ubah nama & kata sandi WiFi",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

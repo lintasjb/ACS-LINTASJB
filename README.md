@@ -14,6 +14,7 @@ Seluruh stack berjalan dengan Docker Compose:
 | `genieacs-ui` | `lintasjbACS` | Web UI (port 3000) |
 | `mongo` | `mongo:7.0` | Database |
 | `nginx` | `nginx:1.27` | TLS, reverse proxy, branding, proteksi NBI |
+| `portal` | `lintasjbACS` | Portal pelanggan: ubah nama & kata sandi WiFi |
 | `seed` | `lintasjbACS` | Seeder idempoten (user, preset, provision, vparam, UI) |
 
 ---
@@ -44,6 +45,8 @@ Seluruh stack berjalan dengan Docker Compose:
 - **Dukungan TR-098 dan TR-181** pada provision dan virtual parameter.
 - **NBI aman**: bind ke `127.0.0.1` dan opsional dipublikasikan lewat
   `/nbi/` dengan Basic Auth + allow-list CIDR.
+- **Portal pelanggan**: halaman terpisah untuk pelanggan mengganti nama &
+  kata sandi WiFi saja (login username PPPoE), tanpa akses ke UI admin.
 - **Operasional**: backup/restore, healthcheck, update, logs, dan CLI NBI.
 
 ---
@@ -239,6 +242,7 @@ lengkap setiap provision.
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Deploy, update, backup/restore, logs, healthcheck, scaling, perawatan MongoDB |
 | [docs/NBI.md](docs/NBI.md) | REST API NBI, autentikasi, contoh tugas, query, dan CLI `tools/nbi.sh` |
 | [docs/BRANDING.md](docs/BRANDING.md) | Cara kerja branding, kustomisasi logo/warna/teks |
+| [docs/PORTAL-PELANGGAN.md](docs/PORTAL-PELANGGAN.md) | Portal pelanggan: login PPPoE, ubah nama & kata sandi WiFi, reset akun |
 | [docs/SECURITY.md](docs/SECURITY.md) | Hardening VPS, firewall, NBI, rahasia, TLS |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Solusi masalah umum |
 

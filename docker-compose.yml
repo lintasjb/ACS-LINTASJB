@@ -143,6 +143,37 @@ services:
       retries: 10
       start_period: 20s
 
+  # Portal pelanggan: hanya ubah nama & kata sandi WiFi.
+  # Tidak punya akses ke UI admin. NBI tetap internal.
+  portal:
+    build:
+      context: .
+      dockerfile: portal/Dockerfile
+    image: lintasjbacs/portal:1.0
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NBI_URL: http://genieacs-nbi:7557
+      DATA_DIR: /data
+      BRAND_NAME: ${BRAND_NAME}
+      PORTAL_SUPPORT_TEXT: ${PORTAL_SUPPORT_TEXT:-}
+      PORTAL_COOKIE_SECURE: ${PORTAL_COOKIE_SECURE:-true}
+      PORTAL_INITIAL_PASSWORD_MODE: ${PORTAL_INITIAL_PASSWORD_MODE:-serial6}
+      PORTAL_INITIAL_PASSWORD: ${PORTAL_INITIAL_PASSWORD:-}
+      PORTAL_CONNECTION_REQUEST: ${PORTAL_CONNECTION_REQUEST:-false}
+    ports:
+      # Hanya localhost; akses publik lewat reverse proxy (host nginx).
+      - "${PORTAL_HOST_BIND:-127.0.0.1}:${PORTAL_HOST_PORT:-8090}:8090"
+    volumes:
+      - portal_data:/data
+    depends_on:
+      genieacs-nbi:
+        condition: service_healthy
+    networks:
+      - acs
+    logging: *default-logging
+
   nginx:
     build:
       context: .
@@ -167,6 +198,7 @@ services:
       NBI_PASSWORD: ${NBI_PASSWORD}
       ENABLE_NBI_PUBLIC: ${ENABLE_NBI_PUBLIC:-false}
       NBI_ALLOW_CIDR: ${NBI_ALLOW_CIDR:-}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-}
     volumes:
       - ./data/certs:/etc/nginx/certs
       - ./data/certbot/www:/var/www/certbot
@@ -192,6 +224,8 @@ services:
 volumes:
   mongo_data:
     name: ${COMPOSE_PROJECT_NAME:-lintasjbacs}_mongo_data
+  portal_data:
+    name: ${COMPOSE_PROJECT_NAME:-lintasjbacs}_portal_data
 
 networks:
   acs:
