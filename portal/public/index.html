@@ -76,7 +76,38 @@
               <span class="stat-label">Suhu ONT</span>
               <span class="stat-value" id="st-temp">—</span>
             </div>
+            <div class="stat">
+              <span class="stat-label">Uptime</span>
+              <span class="stat-value" id="st-uptime">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Client terhubung</span>
+              <span class="stat-value" id="st-clients">—</span>
+            </div>
           </div>
+        </section>
+
+        <section class="card">
+          <h2>Pemakaian</h2>
+          <div class="grid">
+            <div class="stat">
+              <span class="stat-label">Unduh (download)</span>
+              <span class="stat-value" id="usage-down">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Unggah (upload)</span>
+              <span class="stat-value" id="usage-up">—</span>
+            </div>
+          </div>
+          <p class="hint" id="usage-note"></p>
+        </section>
+
+        <section class="card">
+          <h2>Perangkat Terhubung</h2>
+          <div id="client-list" class="clients"></div>
+          <p class="hint">
+            Daftar perangkat yang aktif di jaringan rumah Anda (WiFi/LAN).
+          </p>
         </section>
 
         <section class="card">
@@ -104,6 +135,16 @@
             <p id="wifi-message" class="alert hidden" role="status"></p>
             <button type="submit" class="primary" id="wifi-submit">Simpan Perubahan</button>
           </form>
+        </section>
+
+        <section class="card">
+          <h2>Reboot ONT</h2>
+          <p class="hint">
+            Gunakan hanya bila internet bermasalah. ONT akan restart dan koneksi terputus
+            sementara (biasanya 2-5 menit).
+          </p>
+          <p id="reboot-message" class="alert hidden" role="status"></p>
+          <button type="button" class="danger" id="reboot-btn">Reboot ONT</button>
         </section>
 
         <p class="hint center" id="support-text"></p>

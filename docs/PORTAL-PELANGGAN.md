@@ -1,10 +1,12 @@
-# Portal Pelanggan — ubah nama & kata sandi WiFi
+# Portal Pelanggan — status ONT, WiFi, pemakaian & reboot
 
 Portal terpisah dari UI admin GenieACS. Pelanggan **hanya** bisa:
 
 - login dengan username PPPoE;
-- melihat status ONT (online/offline, model, redaman optik, suhu);
-- mengubah **nama WiFi (SSID)** dan **kata sandi WiFi** untuk 2.4G & 5G.
+- melihat status ONT (online/offline, model, redaman optik, suhu, uptime);
+- melihat pemakaian (byte unduh/unggah) dan daftar perangkat yang terhubung;
+- mengubah **nama WiFi (SSID)** dan **kata sandi WiFi** untuk 2.4G & 5G;
+- **reboot ONT** bila internet bermasalah.
 
 Tidak ada akses ke parameter TR-069 lain, tidak ada menu admin, dan kata sandi
 WiFi tidak pernah ditampilkan kembali.
@@ -65,6 +67,18 @@ docker compose restart portal
    *connection request* agar perubahan langsung diterapkan bila ONT terjangkau.
 4. Tidak ada port baru yang dibuka ke internet; ONT tidak perlu diakses balik
    untuk perubahan konfigurasi.
+
+Data monitoring diambil dari dokumen perangkat yang sudah dilaporkan lewat
+Inform (tidak memicu pembacaan tambahan):
+
+- **uptime** dari `DeviceInfo.UpTime` (ditampilkan hari/jam/menit/detik);
+- **pemakaian** dari `WANDevice.*.WANCommonInterfaceConfig.TotalBytesReceived/
+  TotalBytesSent`; bila tidak ada, portal memakai counter WAN connection atau
+  total WiFi sebagai perkiraan (dengan catatan di UI);
+- **client terhubung** dari `LANDevice.*.Hosts.Host.*` yang `Active=true`
+  (fallback ke `AssociatedDevice` WiFi);
+- **reboot** mengirim task `{"name":"reboot"}` ke NBI, dibatasi satu perintah
+  per akun setiap 2 menit.
 
 Parameter yang ditulis hanya:
 
@@ -130,16 +144,18 @@ Fallback `/pelanggan/` sudah aktif lebih dulu (lihat
 
 ## 6. Keamanan
 
-- Endpoint API hanya `login`, `logout`, `state`, dan `wifi`; tidak ada endpoint
-  generik untuk menulis parameter TR-069.
+- Endpoint API hanya `login`, `logout`, `state`, `wifi`, dan `reboot`; tidak ada
+  endpoint generik untuk menulis parameter TR-069. Endpoint `reboot` hanya
+  menerima aksi `reboot`, bukan aksi perangkat lain.
 - Path parameter WiFi ditentukan **di server** dari dokumen perangkat, bukan
   dari input klien.
 - Kata sandi akun di-hash `scrypt`; sesi 30 menit, cookie `HttpOnly`,
   `SameSite=Lax`, `Secure` (produksi).
 - CSRF token per sesi untuk setiap perubahan.
-- Rate limit: maksimal 10 kali gagal login per IP+username → kunci 15 menit.
+- Rate limit: maksimal 10 kali gagal login per IP+username → kunci 15 menit;
+  reboot dibatasi 2 menit per akun.
 - Audit log di volume `portal_data` (`audit.log`): login, logout, perubahan
-  WiFi (tanpa mencatat kata sandi).
+  WiFi (tanpa mencatat kata sandi), dan reboot.
 - Portal tidak di-publish ke internet; hanya `127.0.0.1:8090` di host VPS,
   diakses lewat nginx.
 
@@ -155,6 +171,13 @@ Fallback `/pelanggan/` sudah aktif lebih dulu (lihat
 - ONT yang tidak mengirim `WLANConfiguration` (mis. mode bridge) akan
   mendapatkan pesan "belum mendukung pengaturan WiFi melalui portal".
 - Mengganti nama/sandi WiFi memutus semua klien WiFi sementara.
+- **Pemakaian bukan tagihan bulanan**: nilainya kumulatif sejak ONT menyala dan
+  akan kembali ke nol setelah reboot. Tidak semua ONT melaporkan counter WAN;
+  bila tidak ada, portal menampilkan perkiraan dari lalu lintas WiFi.
+- Client yang terhubung hanya yang dilaporkan ONT saat Inform terakhir; device
+  yang baru bergabung bisa muncul beberapa saat kemudian.
+- Reboot memutus internet sementara (biasanya 2-5 menit). Pastikan pelanggan
+  mengonfirmasi dialog sebelum melanjutkan.
 
 ---
 

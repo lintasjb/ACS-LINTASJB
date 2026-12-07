@@ -9,6 +9,7 @@
   };
   var pending = null; // { ssid, deadline, timer }
   var statusTimer = null;
+  var rebootTimer = null;
   var ssidDirty = false;
 
   function $(id) {
@@ -103,6 +104,36 @@
     return days + ' hari lalu';
   }
 
+  function formatUptime(seconds) {
+    var n = Number(seconds);
+    if (!Number.isFinite(n) || n < 0) return '—';
+    n = Math.floor(n);
+    var days = Math.floor(n / 86400);
+    var hours = Math.floor((n % 86400) / 3600);
+    var minutes = Math.floor((n % 3600) / 60);
+    var secs = n % 60;
+    var parts = [];
+    if (days > 0) parts.push(days + ' hari');
+    if (days > 0 || hours > 0) parts.push(hours + ' jam');
+    parts.push(minutes + ' menit');
+    parts.push(secs + ' detik');
+    return parts.join(' ');
+  }
+
+  function formatBytes(value) {
+    if (value === null || value === undefined || value === '') return '—';
+    var n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return '—';
+    var units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    var i = 0;
+    while (n >= 1024 && i < units.length - 1) {
+      n /= 1024;
+      i += 1;
+    }
+    var digits = i === 0 ? 0 : n >= 100 ? 0 : n >= 10 ? 1 : 2;
+    return n.toFixed(digits) + ' ' + units[i];
+  }
+
   function text(id, value) {
     var el = $(id);
     if (el) el.textContent = value === null || value === undefined || value === '' ? '—' : String(value);
@@ -148,6 +179,12 @@
     text('st-inform', formatRelative(data.device && data.device.lastInform));
     text('st-rx', formatDbm(data.device && data.device.rx));
     text('st-temp', formatTemp(data.device && data.device.temperature));
+    text('st-uptime', formatUptime(data.device && data.device.uptimeSeconds));
+
+    var clients = Array.isArray(data.clients) ? data.clients : [];
+    text('st-clients', String(clients.length));
+    renderClients(clients);
+    renderUsage(data.usage);
 
     var pill = $('status-pill');
     var online = Boolean(data.device && data.device.online);
@@ -183,6 +220,67 @@
       if (brand) brand.textContent = data.brand;
       document.title = 'Portal Pelanggan — ' + data.brand;
     }
+  }
+
+  function renderUsage(usage) {
+    var down = usage ? usage.download : null;
+    var up = usage ? usage.upload : null;
+    text('usage-down', formatBytes(down));
+    text('usage-up', formatBytes(up));
+
+    var note = $('usage-note');
+    if (!note) return;
+    if (down === null && up === null) {
+      note.textContent = 'Perangkat ini belum melaporkan angka pemakaian.';
+      return;
+    }
+    if (usage && usage.source === 'wifi') {
+      note.textContent =
+        'Angka dari lalu lintas WiFi (perkiraan), dihitung sejak ONT menyala.';
+      return;
+    }
+    note.textContent = 'Total pemakaian sejak ONT menyala (bukan tagihan bulanan).';
+  }
+
+  function renderClients(clients) {
+    var box = $('client-list');
+    if (!box) return;
+    box.textContent = '';
+
+    if (!clients.length) {
+      var empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'Belum ada perangkat yang terdeteksi terhubung.';
+      box.appendChild(empty);
+      return;
+    }
+
+    var table = document.createElement('table');
+    table.className = 'client-table';
+
+    var head = document.createElement('thead');
+    var headRow = document.createElement('tr');
+    ['Nama', 'IP', 'MAC', 'Koneksi'].forEach(function (label) {
+      var th = document.createElement('th');
+      th.textContent = label;
+      headRow.appendChild(th);
+    });
+    head.appendChild(headRow);
+    table.appendChild(head);
+
+    var body = document.createElement('tbody');
+    clients.forEach(function (client) {
+      var row = document.createElement('tr');
+      [client.name || '—', client.ip || '—', client.mac || '—', client.connection || '—']
+        .forEach(function (value) {
+          var td = document.createElement('td');
+          td.textContent = String(value);
+          row.appendChild(td);
+        });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    box.appendChild(table);
   }
 
   function deviceLabel(device) {
@@ -303,14 +401,51 @@
       .catch(function () {})
       .finally(function () {
         stopStatusPolling();
+        if (pending && pending.timer) clearInterval(pending.timer);
         pending = null;
+        if (rebootTimer) {
+          clearTimeout(rebootTimer);
+          rebootTimer = null;
+        }
+        var rebootBtn = $('reboot-btn');
+        if (rebootBtn) {
+          rebootBtn.disabled = false;
+          rebootBtn.textContent = 'Reboot ONT';
+        }
         state = { csrf: null, username: '', bands: [], editable: false };
         ssidDirty = false;
         showView('login');
         $('login-form').reset();
         clearMessage($('login-error'));
         clearMessage($('wifi-message'));
+        clearMessage($('reboot-message'));
       });
+  }
+
+  function handleSessionExpired() {
+    stopStatusPolling();
+    if (pending && pending.timer) clearInterval(pending.timer);
+    pending = null;
+    if (rebootTimer) {
+      clearTimeout(rebootTimer);
+      rebootTimer = null;
+    }
+    var rebootBtn = $('reboot-btn');
+    if (rebootBtn) {
+      rebootBtn.disabled = false;
+      rebootBtn.textContent = 'Reboot ONT';
+    }
+    var wifiSubmit = $('wifi-submit');
+    if (wifiSubmit) {
+      wifiSubmit.disabled = false;
+      wifiSubmit.textContent = 'Simpan Perubahan';
+    }
+    state = { csrf: null, username: '', bands: [], editable: false };
+    ssidDirty = false;
+    showView('login');
+    clearMessage($('wifi-message'));
+    clearMessage($('reboot-message'));
+    setMessage($('login-error'), 'Sesi Anda berakhir. Silakan login kembali.', 'info');
   }
 
   function onWifiSubmit(event) {
@@ -408,9 +543,56 @@
         }, 8000);
       })
       .catch(function (err) {
+        if (err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
         setMessage(message, err.message, 'error');
         button.disabled = false;
         button.textContent = 'Simpan Perubahan';
+      });
+  }
+
+  function onReboot() {
+    var button = $('reboot-btn');
+    var message = $('reboot-message');
+
+    var ok = window.confirm(
+      'Reboot ONT sekarang?\n\nKoneksi internet akan terputus sementara (biasanya 2-5 menit). ' +
+        'Jangan matikan perangkat saat proses restart berlangsung.',
+    );
+    if (!ok) return;
+
+    clearMessage(message);
+    button.disabled = true;
+    button.textContent = 'Mengirim perintah…';
+
+    api('api/reboot', {
+      method: 'POST',
+      body: { csrf: state.csrf, action: 'reboot' },
+    })
+      .then(function (result) {
+        setMessage(
+          message,
+          result.message || 'Perintah reboot dikirim. ONT akan restart.',
+          'success',
+        );
+        button.textContent = 'Menunggu ONT restart…';
+        if (rebootTimer) clearTimeout(rebootTimer);
+        rebootTimer = setTimeout(function () {
+          rebootTimer = null;
+          button.disabled = false;
+          button.textContent = 'Reboot ONT';
+        }, 60000);
+      })
+      .catch(function (err) {
+        if (err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        setMessage(message, err.message, 'error');
+        button.disabled = false;
+        button.textContent = 'Reboot ONT';
       });
   }
 
@@ -424,6 +606,7 @@
     $('login-form').addEventListener('submit', onLogin);
     $('wifi-form').addEventListener('submit', onWifiSubmit);
     $('logout-btn').addEventListener('click', onLogout);
+    $('reboot-btn').addEventListener('click', onReboot);
 
     var ssidInput = $('ssid');
     if (ssidInput) {

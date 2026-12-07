@@ -342,6 +342,65 @@ button.primary:disabled {
   margin-top: 14px;
 }
 
+/* ---------------- Clients ---------------- */
+.clients {
+  overflow-x: auto;
+}
+
+.client-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.client-table th,
+.client-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.client-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: #f8fafd;
+}
+
+.client-table td:nth-child(1) {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.client-table tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------------- Danger action ---------------- */
+button.danger {
+  width: 100%;
+  margin-top: 14px;
+  background: var(--danger);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 13px 16px;
+  font-size: 0.97rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.danger:hover {
+  background: #9d1f1f;
+}
+
+button.danger:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
 /* ---------------- Footer ---------------- */
 .foot {
   padding: 18px;

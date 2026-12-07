@@ -2,8 +2,9 @@
 
 // =============================================================================
 //  lintasjbACS — Portal Pelanggan
-//  Pelanggan hanya bisa: login, melihat status ONT, mengubah nama WiFi (SSID)
-//  dan kata sandi WiFi. Tidak ada akses ke parameter TR-069 lain.
+//  Pelanggan hanya bisa: login, melihat status ONT (uptime, redaman, suhu),
+//  melihat pemakaian & perangkat terhubung, mengubah nama/kata sandi WiFi,
+//  dan reboot ONT. Tidak ada akses ke parameter TR-069 lain.
 //
 //  Tanpa dependensi eksternal (Node.js >= 20).
 //  Parameter ditulis lewat provision `wifi_set` yang sudah teruji di Panel ONT,
@@ -274,8 +275,8 @@ function looksLike5g(root) {
   return Number(root.index) >= 5;
 }
 
-function extractWifi(doc) {
-  const flat = flattenLeaves(doc, '', new Map());
+function extractWifi(doc, flat) {
+  flat = flat || flattenLeaves(doc, '', new Map());
   const roots = [];
   const seen = new Set();
 
@@ -341,6 +342,157 @@ function extractWifi(doc) {
   };
 }
 
+function toNumber(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function sumCounters(flat, regex) {
+  let total = null;
+  for (const entry of flat) {
+    if (!regex.test(entry[0])) continue;
+    const n = toNumber(entry[1]);
+    if (n === null) continue;
+    total = (total === null ? 0 : total) + n;
+  }
+  return total;
+}
+
+// Klien aktif: Hosts (Active=true) diutamakan, lalu AssociatedDevice WiFi.
+function extractClients(flat) {
+  const out = [];
+  const seen = new Set();
+  const wifiMacs = new Set();
+
+  for (const entry of flat) {
+    const m = entry[0].match(
+      /^(?:InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.AssociatedDevice\.\d+|Device\.WiFi\.AccessPoint\.\d+\.AssociatedDevice\.\d+)\.(?:AssociatedDevice)?MACAddress$/,
+    );
+    if (!m) continue;
+    const mac = String(entry[1] || '').trim().toLowerCase();
+    if (mac) wifiMacs.add(mac);
+  }
+
+  function push(item) {
+    const key = String(item.mac || item.ip || item.name || '').toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(item);
+  }
+
+  for (const entry of flat) {
+    const m = entry[0].match(
+      /^(InternetGatewayDevice\.LANDevice\.\d+\.Hosts\.Host\.\d+|Device\.Hosts\.Host\.\d+)\.MACAddress$/,
+    );
+    if (!m) continue;
+    const root = m[1];
+    const active = flat.get(root + '.Active');
+    if (active !== undefined && !isTruthy(active)) continue;
+    const mac = String(entry[1] || '').trim();
+    const iface = String(flat.get(root + '.InterfaceType') || '').trim();
+    let connection = '';
+    if (/802\.11|wifi|wlan|wireless/i.test(iface) || (mac && wifiMacs.has(mac.toLowerCase()))) {
+      connection = 'WiFi';
+    } else if (/eth|lan|802\.3/i.test(iface)) {
+      connection = 'LAN';
+    } else if (iface) {
+      connection = iface;
+    }
+    push({
+      mac: mac,
+      ip: String(flat.get(root + '.IPAddress') || ''),
+      name: String(flat.get(root + '.HostName') || ''),
+      connection: connection,
+    });
+  }
+
+  if (!out.length) {
+    for (const entry of flat) {
+      const m = entry[0].match(
+        /^(InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.AssociatedDevice\.\d+|Device\.WiFi\.AccessPoint\.\d+\.AssociatedDevice\.\d+)\.(?:AssociatedDevice)?MACAddress$/,
+      );
+      if (!m) continue;
+      const root = m[1];
+      push({
+        mac: String(entry[1] || '').trim(),
+        ip: String(
+          flat.get(root + '.IPAddress') ||
+            flat.get(root + '.AssociatedDeviceIPAddress') ||
+            '',
+        ),
+        name: String(flat.get(root + '.HostName') || ''),
+        connection: 'WiFi',
+      });
+    }
+  }
+
+  out.sort(function (a, b) {
+    return String(a.name || a.ip || a.mac).localeCompare(String(b.name || b.ip || b.mac));
+  });
+  return out.slice(0, 100);
+}
+
+// Pemakaian kumulatif (byte) sejak ONT menyala. Tidak semua ONT melaporkan.
+function extractUsage(flat) {
+  const wanRx = sumCounters(
+    flat,
+    /^InternetGatewayDevice\.WANDevice\.\d+\.WANCommonInterfaceConfig\.TotalBytesReceived$/,
+  );
+  const wanTx = sumCounters(
+    flat,
+    /^InternetGatewayDevice\.WANDevice\.\d+\.WANCommonInterfaceConfig\.TotalBytesSent$/,
+  );
+
+  let source = wanRx !== null || wanTx !== null ? 'wan' : null;
+  let rx = wanRx;
+  let tx = wanTx;
+
+  if (rx === null && tx === null) {
+    rx = sumCounters(
+      flat,
+      /WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.EthernetBytesReceived$/,
+    );
+    tx = sumCounters(
+      flat,
+      /WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.EthernetBytesSent$/,
+    );
+    if (rx !== null || tx !== null) source = 'wan';
+  }
+
+  if (rx === null && tx === null) {
+    rx = sumCounters(flat, /^Device\.IP\.Interface\.\d+\.Stats\.BytesReceived$/);
+    tx = sumCounters(flat, /^Device\.IP\.Interface\.\d+\.Stats\.BytesSent$/);
+    if (rx !== null || tx !== null) source = 'wan';
+  }
+
+  if (rx === null && tx === null) {
+    rx = sumCounters(
+      flat,
+      /^InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.TotalBytesReceived$/,
+    );
+    tx = sumCounters(
+      flat,
+      /^InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.TotalBytesSent$/,
+    );
+    if (rx !== null || tx !== null) source = 'wifi';
+  }
+
+  return {
+    download: rx,
+    upload: tx,
+    source: source,
+  };
+}
+
+function extractUptime(flat) {
+  const direct = toNumber(flat.get('InternetGatewayDevice.DeviceInfo.UpTime'));
+  if (direct !== null) return Math.floor(direct);
+  const tr181 = toNumber(flat.get('Device.DeviceInfo.UpTime'));
+  if (tr181 !== null) return Math.floor(tr181);
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 //  Sesi & keamanan
 // ---------------------------------------------------------------------------
@@ -370,7 +522,13 @@ function parseCookies(header) {
       if (idx < 0) return;
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
-      if (k) out[k] = decodeURIComponent(v);
+      if (k) {
+        try {
+          out[k] = decodeURIComponent(v);
+        } catch (err) {
+          out[k] = v;
+        }
+      }
     });
   return out;
 }
@@ -438,6 +596,9 @@ setInterval(function () {
   for (const entry of loginFails) {
     const rec = entry[1];
     if (t - rec.firstAt > 60 * 60 * 1000) loginFails.delete(entry[0]);
+  }
+  for (const entry of rebootCooldown) {
+    if (t - entry[1] >= REBOOT_COOLDOWN_MS) rebootCooldown.delete(entry[0]);
   }
 }, 60 * 1000).unref();
 
@@ -530,7 +691,11 @@ function readJson(req, limit) {
 const staticFiles = new Map();
 
 function loadStatic(name, contentType) {
-  const file = path.join(PUBLIC_DIR, name);
+  let file = path.join(PUBLIC_DIR, name);
+  if (!fs.existsSync(file)) {
+    const brandFile = path.join(__dirname, '..', 'branding', name);
+    if (fs.existsSync(brandFile)) file = brandFile;
+  }
   staticFiles.set('/' + name, {
     body: fs.readFileSync(file),
     type: contentType,
@@ -568,7 +733,11 @@ async function buildState(session) {
   if (!account) return { error: 'Akun tidak ditemukan. Silakan login ulang.' };
 
   const doc = await getDeviceDoc(account.deviceId, false);
-  const wifi = extractWifi(doc);
+  const flat = flattenLeaves(doc, '', new Map());
+  const wifi = extractWifi(doc, flat);
+  const clients = extractClients(flat);
+  const usage = extractUsage(flat);
+  const uptimeSeconds = extractUptime(flat);
   const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
   const inform =
     parseTimestamp(vpValue(doc, 'LastInform')) || deviceInformTime(doc);
@@ -584,7 +753,11 @@ async function buildState(session) {
       tx: vpValue(doc, 'OpticalTxPower'),
       temperature: vpValue(doc, 'OntTemperature'),
       lastInform: inform || null,
+      uptimeSeconds: uptimeSeconds,
+      clientCount: clients.length,
     },
+    usage: usage,
+    clients: clients,
     wifi: {
       editable: wifi.selected.length > 0,
       bands: wifi.bands,
@@ -814,6 +987,97 @@ async function handleWifi(req, res) {
   });
 }
 
+// Reboot ONT: satu-satunya aksi perangkat selain WiFi. Dibatasi agar tidak
+// dipakai berulang-ulang (mis. klik ganda atau skrip).
+const rebootCooldown = new Map();
+const REBOOT_COOLDOWN_MS = 2 * 60 * 1000;
+
+async function handleReboot(req, res) {
+  const session = getSession(req);
+  if (!session) return sendJson(res, 401, { error: 'Silakan login.' });
+
+  const body = await readJson(req);
+  if (!body.csrf || !timingSafeEqualStr(body.csrf, session.csrf)) {
+    return sendJson(res, 403, { error: 'Sesi tidak valid. Muat ulang halaman.' });
+  }
+
+  if (String(body.action || '') !== 'reboot') {
+    return sendJson(res, 400, { error: 'Aksi tidak dikenal.' });
+  }
+
+  const account = users[session.key];
+  if (!account) return sendJson(res, 401, { error: 'Akun tidak ditemukan.' });
+
+  const last = rebootCooldown.get(session.key) || 0;
+  const waitMs = REBOOT_COOLDOWN_MS - (nowMs() - last);
+  if (waitMs > 0) {
+    return sendJson(res, 429, {
+      error: 'Perintah reboot baru saja dikirim. Tunggu ' + Math.ceil(waitMs / 1000) + ' detik.',
+    });
+  }
+
+  const wantConnectionRequest =
+    String(process.env.PORTAL_CONNECTION_REQUEST || 'false') === 'true';
+  const url =
+    '/devices/' +
+    encodeURIComponent(account.deviceId) +
+    '/tasks' +
+    (wantConnectionRequest ? '?connection_request' : '');
+
+  let created = null;
+  let connectionRequestTimedOut = false;
+  try {
+    created = await nbiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([{ name: 'reboot' }]),
+    });
+  } catch (err) {
+    const aborted = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    if (wantConnectionRequest && aborted) {
+      connectionRequestTimedOut = true;
+      log('[portal] connection request reboot timeout; task dianggap terkirim:', account.deviceId);
+    } else {
+      log('[portal] gagal mengirim reboot:', err.message);
+      return sendJson(res, 503, {
+        error: 'Perintah reboot belum bisa dikirim ke perangkat. Coba lagi sebentar lagi.',
+      });
+    }
+  }
+
+  const createdList = Array.isArray(created) ? created : created ? [created] : [];
+  if (createdList.length) {
+    const failed = createdList.filter(function (task) {
+      return task && task.status === 'fault';
+    });
+    if (failed.length) {
+      log('[portal] reboot fault:', JSON.stringify(failed).slice(0, 400));
+      return sendJson(res, 502, {
+        error: 'Perangkat menolak perintah reboot. Coba lagi atau hubungi admin.',
+      });
+    }
+  }
+
+  rebootCooldown.set(session.key, nowMs());
+  docCache.delete(account.deviceId);
+  deviceListCache.at = 0;
+
+  audit({
+    t: nowMs(),
+    action: 'reboot',
+    user: session.key,
+    ip: clientIp(req),
+    deviceId: account.deviceId,
+  });
+
+  return sendJson(res, 200, {
+    ok: true,
+    message: connectionRequestTimedOut
+      ? 'Perintah reboot disimpan. ONT akan restart otomatis saat melapor (maks. 1 menit).'
+      : 'Perintah reboot dikirim. ONT akan restart dan internet terputus sementara (biasanya 2-5 menit).',
+  });
+}
+
 const server = http.createServer(function (req, res) {
   const started = nowMs();
   const url = new URL(req.url, 'http://localhost');
@@ -853,6 +1117,7 @@ const server = http.createServer(function (req, res) {
         if (pathname === '/api/login') return handleLogin(req, res);
         if (pathname === '/api/logout') return handleLogout(req, res);
         if (pathname === '/api/wifi') return handleWifi(req, res);
+        if (pathname === '/api/reboot') return handleReboot(req, res);
       }
 
       return sendJson(res, 404, { error: 'Not found' });

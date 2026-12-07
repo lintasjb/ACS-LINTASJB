@@ -14,7 +14,7 @@ Seluruh stack berjalan dengan Docker Compose:
 | `genieacs-ui` | `lintasjbACS` | Web UI (port 3000) |
 | `mongo` | `mongo:7.0` | Database |
 | `nginx` | `nginx:1.27` | TLS, reverse proxy, branding, proteksi NBI |
-| `portal` | `lintasjbACS` | Portal pelanggan: ubah nama & kata sandi WiFi |
+| `portal` | `lintasjbACS` | Portal pelanggan: status ONT, WiFi, pemakaian & reboot |
 | `seed` | `lintasjbACS` | Seeder idempoten (user, preset, provision, vparam, UI) |
 
 ---
@@ -45,8 +45,9 @@ Seluruh stack berjalan dengan Docker Compose:
 - **Dukungan TR-098 dan TR-181** pada provision dan virtual parameter.
 - **NBI aman**: bind ke `127.0.0.1` dan opsional dipublikasikan lewat
   `/nbi/` dengan Basic Auth + allow-list CIDR.
-- **Portal pelanggan**: halaman terpisah untuk pelanggan mengganti nama &
-  kata sandi WiFi saja (login username PPPoE), tanpa akses ke UI admin.
+- **Portal pelanggan**: halaman terpisah untuk pelanggan memantau status ONT
+  (uptime, redaman, pemakaian, perangkat terhubung), mengubah nama & kata
+  sandi WiFi, serta reboot ONT (login username PPPoE), tanpa akses ke UI admin.
 - **Operasional**: backup/restore, healthcheck, update, logs, dan CLI NBI.
 
 ---
