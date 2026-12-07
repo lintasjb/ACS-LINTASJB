@@ -52,6 +52,7 @@ docker run --rm \
   certbot/certbot certonly \
   --webroot -w /var/www/certbot \
   "${DOMAINS[@]}" \
+  --expand \
   --email "$EMAIL" \
   --agree-tos --no-eff-email \
   --non-interactive
@@ -63,6 +64,11 @@ chmod 600 data/certs/privkey.pem
 
 echo "[lintasjbACS] Reload Nginx..."
 docker compose exec nginx nginx -s reload
+
+# Sertifikat juga dipakai reverse-proxy nginx host (acs + portal).
+if [ -f /etc/nginx/sites-enabled/lintasjbacs-ui ]; then
+  nginx -t && systemctl reload nginx || true
+fi
 
 cat <<EOF
 
