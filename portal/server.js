@@ -902,14 +902,19 @@ async function handleWifi(req, res) {
   }
 
   // Hanya path WiFi milik perangkat ini; tidak ada path dari klien yang dipakai.
-  const tasks = wifi.selected.map(function (target) {
-    return {
-      name: 'provisions',
-      provisions: [
-        ['wifi_set', target.root, wantSsid ? ssid : target.ssid, wantPassword ? password : ''],
-      ],
-    };
-  });
+  // Catatan: NBI GenieACS 1.2 mengharapkan satu objek task (bukan array),
+  // karena NBI mengeset `task.device = deviceId` langsung pada objek root.
+  const task = {
+    name: 'provisions',
+    provisions: wifi.selected.map(function (target) {
+      return [
+        'wifi_set',
+        target.root,
+        wantSsid ? ssid : target.ssid,
+        wantPassword ? password : '',
+      ];
+    }),
+  };
 
   // Connection request mempercepat penerapan, tetapi bisa menggantung bila ONT
   // tidak terjangkau (CGNAT). Default: cukup tunggu Inform berikutnya (<=60 dtk).
@@ -927,7 +932,7 @@ async function handleWifi(req, res) {
     created = await nbiFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(tasks),
+      body: JSON.stringify(task),
     });
   } catch (err) {
     const aborted = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
@@ -943,9 +948,10 @@ async function handleWifi(req, res) {
     }
   }
 
-  if (Array.isArray(created)) {
-    const failed = created.filter(function (task) {
-      return task && task.status === 'fault';
+  const createdList = Array.isArray(created) ? created : created ? [created] : [];
+  if (createdList.length) {
+    const failed = createdList.filter(function (item) {
+      return item && item.status === 'fault';
     });
     if (failed.length) {
       log('[portal] task fault:', JSON.stringify(failed).slice(0, 400));
@@ -1030,7 +1036,7 @@ async function handleReboot(req, res) {
     created = await nbiFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([{ name: 'reboot' }]),
+      body: JSON.stringify({ name: 'reboot' }),
     });
   } catch (err) {
     const aborted = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
