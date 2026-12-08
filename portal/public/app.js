@@ -6,9 +6,13 @@
     username: '',
     bands: [],
     editable: false,
+    uptimeBase: null,
+    uptimeAnchorMs: 0,
+    uptimeOnline: false,
   };
   var pending = null; // { ssid, deadline, timer }
   var statusTimer = null;
+  var uptimeTimer = null;
   var rebootTimer = null;
   var ssidDirty = false;
 
@@ -179,7 +183,14 @@
     text('st-inform', formatRelative(data.device && data.device.lastInform));
     text('st-rx', formatDbm(data.device && data.device.rx));
     text('st-temp', formatTemp(data.device && data.device.temperature));
-    text('st-uptime', formatUptime(data.device && data.device.uptimeSeconds));
+    var online = Boolean(data.device && data.device.online);
+    var rawUptime = data.device && data.device.uptimeSeconds;
+    state.uptimeOnline = online;
+    state.uptimeBase =
+      rawUptime === null || rawUptime === undefined ? null : Math.max(0, Math.floor(Number(rawUptime)));
+    state.uptimeAnchorMs = Date.now();
+    text('st-uptime', formatUptime(currentUptimeSeconds()));
+    startUptimeTicker();
 
     var clients = Array.isArray(data.clients) ? data.clients : [];
     text('st-clients', String(clients.length));
@@ -187,7 +198,6 @@
     renderUsage(data.usage);
 
     var pill = $('status-pill');
-    var online = Boolean(data.device && data.device.online);
     pill.textContent = online ? 'Online' : 'Offline';
     pill.classList.remove('online', 'offline');
     pill.classList.add(online ? 'online' : 'offline');
@@ -325,6 +335,27 @@
     }
   }
 
+  function currentUptimeSeconds() {
+    if (state.uptimeBase === null) return null;
+    if (!state.uptimeOnline || !state.uptimeAnchorMs) return state.uptimeBase;
+    return state.uptimeBase + Math.max(0, Math.floor((Date.now() - state.uptimeAnchorMs) / 1000));
+  }
+
+  function startUptimeTicker() {
+    if (uptimeTimer) return;
+    uptimeTimer = setInterval(function () {
+      if (!state.uptimeOnline || state.uptimeBase === null) return;
+      text('st-uptime', formatUptime(currentUptimeSeconds()));
+    }, 1000);
+  }
+
+  function stopUptimeTicker() {
+    if (uptimeTimer) {
+      clearInterval(uptimeTimer);
+      uptimeTimer = null;
+    }
+  }
+
   function checkPending() {
     if (!pending) return;
     var current = state.bands.map(function (b) {
@@ -401,6 +432,7 @@
       .catch(function () {})
       .finally(function () {
         stopStatusPolling();
+        stopUptimeTicker();
         if (pending && pending.timer) clearInterval(pending.timer);
         pending = null;
         if (rebootTimer) {
@@ -412,7 +444,15 @@
           rebootBtn.disabled = false;
           rebootBtn.textContent = 'Reboot ONT';
         }
-        state = { csrf: null, username: '', bands: [], editable: false };
+        state = {
+          csrf: null,
+          username: '',
+          bands: [],
+          editable: false,
+          uptimeBase: null,
+          uptimeAnchorMs: 0,
+          uptimeOnline: false,
+        };
         ssidDirty = false;
         showView('login');
         $('login-form').reset();
@@ -424,6 +464,7 @@
 
   function handleSessionExpired() {
     stopStatusPolling();
+    stopUptimeTicker();
     if (pending && pending.timer) clearInterval(pending.timer);
     pending = null;
     if (rebootTimer) {
@@ -440,7 +481,15 @@
       wifiSubmit.disabled = false;
       wifiSubmit.textContent = 'Simpan Perubahan';
     }
-    state = { csrf: null, username: '', bands: [], editable: false };
+    state = {
+      csrf: null,
+      username: '',
+      bands: [],
+      editable: false,
+      uptimeBase: null,
+      uptimeAnchorMs: 0,
+      uptimeOnline: false,
+    };
     ssidDirty = false;
     showView('login');
     clearMessage($('wifi-message'));

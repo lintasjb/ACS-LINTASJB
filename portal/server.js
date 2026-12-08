@@ -363,15 +363,29 @@ function sumCounters(flat, regex) {
 function extractClients(flat) {
   const out = [];
   const seen = new Set();
+  const inactiveMacs = new Set();
   const wifiMacs = new Set();
+  const assocList = [];
 
   for (const entry of flat) {
     const m = entry[0].match(
-      /^(?:InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.AssociatedDevice\.\d+|Device\.WiFi\.AccessPoint\.\d+\.AssociatedDevice\.\d+)\.(?:AssociatedDevice)?MACAddress$/,
+      /^(InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.AssociatedDevice\.\d+|Device\.WiFi\.AccessPoint\.\d+\.AssociatedDevice\.\d+)\.(?:AssociatedDevice)?MACAddress$/,
     );
     if (!m) continue;
-    const mac = String(entry[1] || '').trim().toLowerCase();
-    if (mac) wifiMacs.add(mac);
+    const root = m[1];
+    const mac = String(entry[1] || '').trim();
+    if (!mac) continue;
+    wifiMacs.add(mac.toLowerCase());
+    assocList.push({
+      mac: mac,
+      ip: String(
+        flat.get(root + '.IPAddress') ||
+          flat.get(root + '.AssociatedDeviceIPAddress') ||
+          '',
+      ).trim(),
+      name: String(flat.get(root + '.HostName') || '').trim(),
+      connection: 'WiFi',
+    });
   }
 
   function push(item) {
@@ -387,44 +401,41 @@ function extractClients(flat) {
     );
     if (!m) continue;
     const root = m[1];
-    const active = flat.get(root + '.Active');
-    if (active !== undefined && !isTruthy(active)) continue;
     const mac = String(entry[1] || '').trim();
+    const active = flat.get(root + '.Active');
+    if (active !== undefined && !isTruthy(active)) {
+      if (mac) inactiveMacs.add(mac.toLowerCase());
+      continue;
+    }
     const iface = String(flat.get(root + '.InterfaceType') || '').trim();
+    const layer2 = String(flat.get(root + '.Layer2Interface') || '').trim();
     let connection = '';
-    if (/802\.11|wifi|wlan|wireless/i.test(iface) || (mac && wifiMacs.has(mac.toLowerCase()))) {
+    if (
+      /802\.11|wifi|wlan|wireless/i.test(iface) ||
+      /WLANConfiguration|WiFi/i.test(layer2) ||
+      (mac && wifiMacs.has(mac.toLowerCase()))
+    ) {
       connection = 'WiFi';
-    } else if (/eth|lan|802\.3/i.test(iface)) {
+    } else if (/eth|lan|802\.3/i.test(iface) || /LANEthernet/i.test(layer2)) {
       connection = 'LAN';
     } else if (iface) {
       connection = iface;
     }
+    const hostName = String(flat.get(root + '.HostName') || '').trim();
+    const vendor = String(flat.get(root + '.VendorClassID') || '').trim();
     push({
       mac: mac,
-      ip: String(flat.get(root + '.IPAddress') || ''),
-      name: String(flat.get(root + '.HostName') || ''),
+      ip: String(flat.get(root + '.IPAddress') || '').trim(),
+      name: hostName || vendor || '',
       connection: connection,
     });
   }
 
-  if (!out.length) {
-    for (const entry of flat) {
-      const m = entry[0].match(
-        /^(InternetGatewayDevice\.LANDevice\.\d+\.WLANConfiguration\.\d+\.AssociatedDevice\.\d+|Device\.WiFi\.AccessPoint\.\d+\.AssociatedDevice\.\d+)\.(?:AssociatedDevice)?MACAddress$/,
-      );
-      if (!m) continue;
-      const root = m[1];
-      push({
-        mac: String(entry[1] || '').trim(),
-        ip: String(
-          flat.get(root + '.IPAddress') ||
-            flat.get(root + '.AssociatedDeviceIPAddress') ||
-            '',
-        ),
-        name: String(flat.get(root + '.HostName') || ''),
-        connection: 'WiFi',
-      });
-    }
+  // Tambahkan device WiFi dari AssociatedDevice jika belum tercantum di Hosts
+  // (dan tidak ditandai Active=false di Hosts).
+  for (const item of assocList) {
+    if (inactiveMacs.has(item.mac.toLowerCase())) continue;
+    push(item);
   }
 
   out.sort(function (a, b) {
@@ -434,38 +445,66 @@ function extractClients(flat) {
 }
 
 // Pemakaian kumulatif (byte) sejak ONT menyala. Tidak semua ONT melaporkan.
+function sumHw64Counters(flat, direction) {
+  let total = null;
+  const rxOrTx = direction === 'rx' ? 'Received' : 'Sent';
+  const lowRegex = new RegExp(
+    '^(InternetGatewayDevice\\.WANDevice\\.\\d+\\.WANConnectionDevice\\.\\d+\\.WAN(?:PPP|IP)Connection\\.\\d+\\.Stats)\\.X_HW_EthernetBytes' +
+      rxOrTx +
+      'Low$',
+  );
+  for (const entry of flat) {
+    const m = entry[0].match(lowRegex);
+    if (!m) continue;
+    const low = toNumber(entry[1]);
+    if (low === null) continue;
+    const high = toNumber(flat.get(m[1] + '.X_HW_EthernetBytes' + rxOrTx + 'High')) || 0;
+    const combined = high * 4294967296 + low;
+    total = (total === null ? 0 : total) + combined;
+  }
+  return total;
+}
+
 function extractUsage(flat) {
-  const wanRx = sumCounters(
-    flat,
-    /^InternetGatewayDevice\.WANDevice\.\d+\.WANCommonInterfaceConfig\.TotalBytesReceived$/,
-  );
-  const wanTx = sumCounters(
-    flat,
-    /^InternetGatewayDevice\.WANDevice\.\d+\.WANCommonInterfaceConfig\.TotalBytesSent$/,
-  );
+  // 1. Huawei 64-bit WAN connection counter (menghindari wrap 4 GB).
+  let rx = sumHw64Counters(flat, 'rx');
+  let tx = sumHw64Counters(flat, 'tx');
+  let source = rx !== null || tx !== null ? 'wan' : null;
 
-  let source = wanRx !== null || wanTx !== null ? 'wan' : null;
-  let rx = wanRx;
-  let tx = wanTx;
-
+  // 2. WANCommonInterfaceConfig (umum Huawei/CIOT/ZTE).
   if (rx === null && tx === null) {
     rx = sumCounters(
       flat,
-      /WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.EthernetBytesReceived$/,
+      /^InternetGatewayDevice\.WANDevice\.\d+\.WANCommonInterfaceConfig\.TotalBytesReceived$/,
     );
     tx = sumCounters(
       flat,
-      /WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.EthernetBytesSent$/,
+      /^InternetGatewayDevice\.WANDevice\.\d+\.WANCommonInterfaceConfig\.TotalBytesSent$/,
     );
     if (rx !== null || tx !== null) source = 'wan';
   }
 
+  // 3. WANPPPConnection / WANIPConnection Stats.EthernetBytesReceived/Sent.
+  if (rx === null && tx === null) {
+    rx = sumCounters(
+      flat,
+      /WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.(?:Stats\.)?EthernetBytesReceived$/,
+    );
+    tx = sumCounters(
+      flat,
+      /WANConnectionDevice\.\d+\.WAN(?:PPP|IP)Connection\.\d+\.(?:Stats\.)?EthernetBytesSent$/,
+    );
+    if (rx !== null || tx !== null) source = 'wan';
+  }
+
+  // 4. TR-181 IP.Interface Stats.
   if (rx === null && tx === null) {
     rx = sumCounters(flat, /^Device\.IP\.Interface\.\d+\.Stats\.BytesReceived$/);
     tx = sumCounters(flat, /^Device\.IP\.Interface\.\d+\.Stats\.BytesSent$/);
     if (rx !== null || tx !== null) source = 'wan';
   }
 
+  // 5. Fallback lalu lintas WiFi.
   if (rx === null && tx === null) {
     rx = sumCounters(
       flat,
@@ -478,6 +517,21 @@ function extractUsage(flat) {
     if (rx !== null || tx !== null) source = 'wifi';
   }
 
+  // 6. Fallback counter PON (abaikan sentinel 4294967295 jika 32-bit saturasi).
+  if (rx === null && tx === null) {
+    rx = sumCounters(
+      flat,
+      /^InternetGatewayDevice\.WANDevice\.\d+\.(?:X_HW_PonInterface|X_GponInterafceConfig|X_CT-COM_EponInterfaceConfig)\.Stats\.BytesReceived$/,
+    );
+    tx = sumCounters(
+      flat,
+      /^InternetGatewayDevice\.WANDevice\.\d+\.(?:X_HW_PonInterface|X_GponInterafceConfig|X_CT-COM_EponInterfaceConfig)\.Stats\.BytesSent$/,
+    );
+    if (tx === 4294967295) tx = null;
+    if (rx === 4294967295) rx = null;
+    if (rx !== null || tx !== null) source = 'wan';
+  }
+
   return {
     download: rx,
     upload: tx,
@@ -485,12 +539,37 @@ function extractUsage(flat) {
   };
 }
 
-function extractUptime(flat) {
-  const direct = toNumber(flat.get('InternetGatewayDevice.DeviceInfo.UpTime'));
-  if (direct !== null) return Math.floor(direct);
-  const tr181 = toNumber(flat.get('Device.DeviceInfo.UpTime'));
-  if (tr181 !== null) return Math.floor(tr181);
-  return null;
+function getPathNode(doc, pathStr) {
+  let cur = doc;
+  const parts = pathStr.split('.');
+  for (let i = 0; i < parts.length; i += 1) {
+    if (!cur || typeof cur !== 'object') return null;
+    cur = cur[parts[i]];
+  }
+  return cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, '_value')
+    ? cur
+    : null;
+}
+
+function extractUptime(doc, online) {
+  const node =
+    getPathNode(doc, 'InternetGatewayDevice.DeviceInfo.UpTime') ||
+    getPathNode(doc, 'Device.DeviceInfo.UpTime');
+  if (!node) return null;
+  const base = toNumber(node._value);
+  if (base === null) return null;
+  let seconds = Math.floor(base);
+  if (online && node._timestamp) {
+    const ts = parseTimestamp(node._timestamp);
+    if (ts > 0) {
+      const bootEvents = doc && doc.Events ? doc.Events['1_BOOT'] || doc.Events['0_BOOTSTRAP'] : null;
+      const bootTs = bootEvents ? parseTimestamp(bootEvents._value || bootEvents) : 0;
+      if (!bootTs || ts >= bootTs) {
+        seconds += Math.max(0, Math.floor((nowMs() - ts) / 1000));
+      }
+    }
+  }
+  return seconds;
 }
 
 // ---------------------------------------------------------------------------
@@ -734,19 +813,24 @@ async function buildState(session) {
 
   const doc = await getDeviceDoc(account.deviceId, false);
   const flat = flattenLeaves(doc, '', new Map());
+  const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
+  const inform = Math.max(
+    parseTimestamp(doc && doc._lastInform),
+    deviceInformTime(doc),
+    parseTimestamp(vpValue(doc, 'LastInform')),
+  );
+  const online =
+    status === 'online' || (inform > 0 && nowMs() - inform < 5 * 60 * 1000);
   const wifi = extractWifi(doc, flat);
   const clients = extractClients(flat);
   const usage = extractUsage(flat);
-  const uptimeSeconds = extractUptime(flat);
-  const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
-  const inform =
-    parseTimestamp(vpValue(doc, 'LastInform')) || deviceInformTime(doc);
+  const uptimeSeconds = extractUptime(doc, online);
 
   return {
     user: { username: account.username },
     device: {
-      online: status === 'online',
-      status: status || 'unknown',
+      online: online,
+      status: online ? 'online' : status || 'unknown',
       manufacturer: vpValue(doc, 'Manufacturer') || '',
       model: vpValue(doc, 'ModelName') || '',
       rx: vpValue(doc, 'OpticalRxPower'),
