@@ -56,6 +56,14 @@ const monitorPaths = [
   "Device.IP.Interface.*.Stats.BytesSent",
 ];
 
+// Temukan instance host/client baru & refresh daftar client tiap 2 menit.
+declare("InternetGatewayDevice.LANDevice.*.Hosts.Host.*", { path: twoMinutes });
+declare("InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.AssociatedDevice.*", {
+  path: twoMinutes,
+});
+declare("Device.Hosts.Host.*", { path: twoMinutes });
+declare("Device.WiFi.AccessPoint.*.AssociatedDevice.*", { path: twoMinutes });
+
 for (const path of monitorPaths) declare(path, { value: twoMinutes });
 
 // --- Refresh parameter yang sering dipakai (TR-098 + TR-181) ----------------
