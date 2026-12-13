@@ -100,6 +100,10 @@ const hourlyPaths = [
 for (const path of hourlyPaths) declare(path, { value: hourly });
 
 // Jangan refresh passphrase secara periodik: CPE umumnya mengembalikan kosong.
+declare(
+  "InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.PreSharedKey.1.KeyPassphrase",
+  { value: 1 },
+);
 declare("InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.KeyPassphrase", {
   value: 1,
 });

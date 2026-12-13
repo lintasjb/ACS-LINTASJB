@@ -18,18 +18,6 @@ function setIfPresent(path, value) {
   return true;
 }
 
-// CPE (Huawei, CIOT, dll.) umumnya mengembalikan KeyPassphrase kosong via
-// TR-069. Simpan password yang baru saja kita set ke parameter lokal
-// GenieACS agar Panel ONT bisa menampilkannya kembali.
-function rememberPassword(root, passphrase) {
-  if (!passphrase) return;
-  const parts = String(root).split(".").filter(Boolean);
-  const idx = parts[parts.length - 1] || "1";
-  const store = "InternetGatewayDevice.DeviceInfo.X_LJB_WifiPassword_" + idx;
-  declare(store, { value: Date.now() });
-  declare(store, null, { value: passphrase, writable: true });
-}
-
 let root = String(args[0] || "").trim();
 const ssid = String(args[1] || "").trim();
 const passphrase = String(args[2] || "");
@@ -48,6 +36,7 @@ if (!root) {
   log("wifi_set: passphrase harus 8-63 karakter, dilewati");
 } else {
   let changed = 0;
+  let keyUsed = "";
 
   if (root.indexOf("Device.WiFi.SSID.") === 0) {
     // TR-181
@@ -56,24 +45,28 @@ if (!root) {
     if (passphrase) {
       const keyPath =
         "Device.WiFi.AccessPoint." + idx + ".Security.KeyPassphrase";
-      if (setIfPresent(keyPath, passphrase)) changed++;
-      rememberPassword(root, passphrase);
+      if (setIfPresent(keyPath, passphrase)) {
+        changed++;
+        keyUsed = keyPath;
+      }
     }
   } else {
-    // TR-098
+    // TR-098: Huawei memakai PreSharedKey.1.KeyPassphrase (menulis
+    // WLANConfiguration.*.KeyPassphrase di Huawei menyebabkan fault 9007),
+    // sedangkan CIOT/ZTE memakai KeyPassphrase. Jangan tulis keduanya sekaligus.
     if (setIfPresent(root + ".SSID", ssid)) changed++;
     if (passphrase) {
       const candidates = [
-        root + ".KeyPassphrase",
         root + ".PreSharedKey.1.KeyPassphrase",
-        root + ".PreSharedKey.1.PreSharedKey",
+        root + ".KeyPassphrase",
       ];
-      let keyChanged = false;
       for (const path of candidates) {
-        if (setIfPresent(path, passphrase)) keyChanged = true;
+        if (setIfPresent(path, passphrase)) {
+          changed++;
+          keyUsed = path;
+          break;
+        }
       }
-      if (keyChanged) changed++;
-      rememberPassword(root, passphrase);
     }
   }
 
@@ -82,7 +75,9 @@ if (!root) {
       root +
       " -> SSID '" +
       ssid +
-      "' (" +
+      "'" +
+      (keyUsed ? " + password (" + keyUsed + ")" : "") +
+      " (" +
       changed +
       " parameter diubah)",
   );

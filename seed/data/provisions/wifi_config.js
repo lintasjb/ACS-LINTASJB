@@ -18,6 +18,10 @@ if (!ssid) {
 } else {
   const igdSsid =
     "InternetGatewayDevice.LANDevice.1.WLANConfiguration." + index + ".SSID";
+  const igdPskKey =
+    "InternetGatewayDevice.LANDevice.1.WLANConfiguration." +
+    index +
+    ".PreSharedKey.1.KeyPassphrase";
   const igdKey =
     "InternetGatewayDevice.LANDevice.1.WLANConfiguration." +
     index +
@@ -33,8 +37,13 @@ if (!ssid) {
   if (tr181.size) declare(tr181Ssid, null, { value: ssid });
 
   if (passphrase) {
-    const igdKeyParam = declare(igdKey, { value: 1 });
-    if (igdKeyParam.size) declare(igdKey, null, { value: passphrase });
+    const igdPskParam = declare(igdPskKey, { value: 1 });
+    if (igdPskParam.size) {
+      declare(igdPskKey, null, { value: passphrase });
+    } else {
+      const igdKeyParam = declare(igdKey, { value: 1 });
+      if (igdKeyParam.size) declare(igdKey, null, { value: passphrase });
+    }
 
     const tr181KeyParam = declare(tr181Key, { value: 1 });
     if (tr181KeyParam.size) declare(tr181Key, null, { value: passphrase });
