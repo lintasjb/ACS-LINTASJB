@@ -78,7 +78,10 @@ function loadUsers() {
 
 function saveUsers() {
   const tmp = USERS_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, updatedAt: nowMs(), users }, null, 2), 'utf8');
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, updatedAt: nowMs(), users }, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
   fs.renameSync(tmp, USERS_FILE);
 }
 
@@ -275,6 +278,14 @@ function looksLike5g(root) {
   return Number(root.index) >= 5;
 }
 
+function firstNonEmpty(values) {
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i];
+    if (v !== undefined && v !== null && String(v).length > 0) return String(v);
+  }
+  return '';
+}
+
 function extractWifi(doc, flat) {
   flat = flat || flattenLeaves(doc, '', new Map());
   const roots = [];
@@ -289,6 +300,12 @@ function extractWifi(doc, flat) {
       root: m[1],
       index: Number(m[2]),
       ssid: String(entry[1] === undefined || entry[1] === null ? '' : entry[1]),
+      password: firstNonEmpty([
+        flat.get(m[1] + '.KeyPassphrase'),
+        flat.get(m[1] + '.PreSharedKey.1.KeyPassphrase'),
+        flat.get(m[1] + '.PreSharedKey.1.PreSharedKey'),
+        flat.get('InternetGatewayDevice.DeviceInfo.X_LJB_WifiPassword_' + m[2]),
+      ]),
       enable: flat.get(m[1] + '.Enable'),
       standard:
         flat.get(m[1] + '.Standard') ||
@@ -308,6 +325,10 @@ function extractWifi(doc, flat) {
         root: m[1],
         index: Number(m[2]),
         ssid: String(entry[1] === undefined || entry[1] === null ? '' : entry[1]),
+        password: firstNonEmpty([
+          flat.get('Device.WiFi.AccessPoint.' + m[2] + '.Security.KeyPassphrase'),
+          flat.get('InternetGatewayDevice.DeviceInfo.X_LJB_WifiPassword_' + m[2]),
+        ]),
         enable: flat.get(m[1] + '.Enable'),
         standard: '',
       });
@@ -337,7 +358,12 @@ function extractWifi(doc, flat) {
     roots: roots,
     selected: selected,
     bands: selected.map(function (r) {
-      return { band: looksLike5g(r) ? '5G' : '2.4G', ssid: r.ssid, root: r.root };
+      return {
+        band: looksLike5g(r) ? '5G' : '2.4G',
+        ssid: r.ssid,
+        password: r.password || '',
+        root: r.root,
+      };
     }),
   };
 }
@@ -832,6 +858,17 @@ function normalizeBand(value) {
   return '';
 }
 
+function savedWifiPassword(account, band) {
+  const map = account && account.wifiPasswords;
+  if (!map || typeof map !== 'object') return { value: '', updatedAt: 0 };
+  const entry = map[band];
+  if (typeof entry === 'string') return { value: entry, updatedAt: 0 };
+  if (entry && typeof entry === 'object' && typeof entry.value === 'string') {
+    return { value: entry.value, updatedAt: Number(entry.updatedAt) || 0 };
+  }
+  return { value: '', updatedAt: 0 };
+}
+
 async function buildState(session) {
   const account = users[session.key];
   if (!account) return { error: 'Akun tidak ditemukan. Silakan login ulang.' };
@@ -866,7 +903,12 @@ async function buildState(session) {
       editable: wifi.selected.length > 0,
       // Path TR-069 tidak dikirim ke browser; server memilih path dari band.
       bands: wifi.bands.map(function (b) {
-        return { band: b.band, ssid: b.ssid };
+        const saved = savedWifiPassword(account, b.band);
+        return {
+          band: b.band,
+          ssid: b.ssid,
+          password: saved.value || b.password || '',
+        };
       }),
     },
     csrf: session.csrf,
@@ -1089,6 +1131,10 @@ async function handleWifi(req, res) {
   docCache.delete(account.deviceId);
   deviceListCache.at = 0;
   account.lastChangeAt = nowMs();
+  if (wantPassword) {
+    account.wifiPasswords = account.wifiPasswords || {};
+    account.wifiPasswords[band] = { value: password, updatedAt: nowMs() };
+  }
   saveUsers();
 
   audit({
@@ -1102,12 +1148,16 @@ async function handleWifi(req, res) {
   });
 
   const online = isDeviceOnline(doc);
+  const lastPassword = wantPassword
+    ? password
+    : savedWifiPassword(account, band).value || target.password || '';
   return sendJson(res, 200, {
     ok: true,
     band: band,
     ssid: finalSsid,
     ssidChanged: finalSsid !== target.ssid,
     passwordChanged: wantPassword,
+    lastPassword: lastPassword,
     online: online,
     message: connectionRequestTimedOut
       ? 'Perubahan WiFi ' + band + ' disimpan. Akan diterapkan otomatis saat perangkat melapor (maks. 1 menit).'

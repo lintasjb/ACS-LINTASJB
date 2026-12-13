@@ -9,7 +9,8 @@ Portal terpisah dari UI admin GenieACS. Pelanggan **hanya** bisa:
 - **reboot ONT** bila internet bermasalah.
 
 Tidak ada akses ke parameter TR-069 lain, tidak ada menu admin, dan kata sandi
-WiFi tidak pernah ditampilkan kembali.
+WiFi terakhir yang diubah melalui portal ditampilkan tersembunyi dengan tombol
+**Lihat** dan **Salin** per frekuensi (tidak dicatat di `audit.log`).
 
 ---
 
@@ -164,9 +165,12 @@ Fallback `/pelanggan/` sudah aktif lebih dulu (lihat
 
 ## 7. Batasan yang perlu diketahui
 
-- **Kata sandi WiFi tidak bisa dibaca dari ONT** (Huawei/CIOT mengosongkan
-  `KeyPassphrase` via TR-069). Portal hanya bisa **mengubah**, bukan
-  menampilkan kata sandi lama.
+- **Kata sandi WiFi lama sebelum penggunaan portal tidak bisa dibaca dari ONT**
+  (Huawei/CIOT mengosongkan `KeyPassphrase` via TR-069). Setelah pelanggan
+  mengganti kata sandi melalui portal, kata sandi terakhir per frekuensi (2.4G
+  dan 5G) disimpan di server portal (`customers.json`) agar dapat ditampilkan
+  tersembunyi dengan tombol **Lihat** dan **Salin**, dan tetap tidak pernah
+  dicatat di `audit.log`.
 - Bila ONT sedang offline, perubahan tetap disimpan sebagai task dan diterapkan
   otomatis saat ONT Inform berikutnya.
 - ONT yang tidak mengirim `WLANConfiguration` (mis. mode bridge) akan

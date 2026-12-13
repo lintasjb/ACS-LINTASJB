@@ -414,6 +414,23 @@ button.primary:disabled {
   margin-bottom: 14px;
 }
 
+.last-pass-input {
+  background: #f1f5f9;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.last-pass-empty {
+  margin: 4px 0 0;
+  font-style: italic;
+}
+
+@media (max-width: 420px) {
+  .input-group .toggle {
+    padding: 0 10px;
+    font-size: 0.78rem;
+  }
+}
+
 /* ---------------- Clients ---------------- */
 .clients {
   overflow-x: auto;

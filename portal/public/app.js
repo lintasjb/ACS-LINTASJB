@@ -205,6 +205,49 @@
     });
     form.appendChild(ssid);
 
+    form.appendChild(el('label', { for: 'last-pass-' + key }, 'Kata sandi WiFi ' + band + ' terakhir'));
+    var lastPassGroup = el('div', { class: 'input-group last-pass-group hidden' });
+    var lastPassInput = el('input', {
+      id: 'last-pass-' + key,
+      type: 'password',
+      readonly: '',
+      class: 'last-pass-input',
+      autocomplete: 'off',
+    });
+    lastPassGroup.appendChild(lastPassInput);
+    lastPassGroup.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'toggle',
+          'data-target': 'last-pass-' + key,
+          'aria-label': 'Tampilkan kata sandi',
+        },
+        'Lihat',
+      ),
+    );
+    lastPassGroup.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'toggle copy-pass',
+          'data-copy': 'last-pass-' + key,
+          'aria-label': 'Salin kata sandi',
+        },
+        'Salin',
+      ),
+    );
+    form.appendChild(lastPassGroup);
+
+    var lastPassEmpty = el(
+      'p',
+      { class: 'hint last-pass-empty' },
+      'Belum tercatat — ONT tidak menampilkan kata sandi lama. Setelah Anda mengganti kata sandi di sini, kata sandi terakhir akan tampil di kolom ini.',
+    );
+    form.appendChild(lastPassEmpty);
+
     form.appendChild(el('label', { for: 'pass-' + key }, 'Kata sandi WiFi ' + band + ' baru'));
     var group = el('div', { class: 'input-group' });
     var pass = el('input', {
@@ -262,6 +305,9 @@
       pass: pass,
       confirm: confirm,
       current: currentName,
+      lastPassGroup: lastPassGroup,
+      lastPassInput: lastPassInput,
+      lastPassEmpty: lastPassEmpty,
       message: message,
       button: button,
       dirty: false,
@@ -277,6 +323,19 @@
     });
 
     return ui;
+  }
+
+  function updateLastPassword(ui, value) {
+    var val = String(value || '');
+    if (val) {
+      ui.lastPassInput.value = val;
+      ui.lastPassGroup.classList.remove('hidden');
+      ui.lastPassEmpty.classList.add('hidden');
+    } else {
+      ui.lastPassInput.value = '';
+      ui.lastPassGroup.classList.add('hidden');
+      ui.lastPassEmpty.classList.remove('hidden');
+    }
   }
 
   function resetWifiUi() {
@@ -329,6 +388,7 @@
       var ui = wifiUi[b.band];
       if (!ui) return;
       ui.current.textContent = b.ssid || '(tanpa nama)';
+      updateLastPassword(ui, b.password || '');
       if (!ui.dirty && !ui.pending && document.activeElement !== ui.ssid) {
         ui.ssid.value = b.ssid || '';
       }
@@ -462,10 +522,13 @@
       body: { csrf: state.csrf, band: band, ssid: ssid, password: pass },
     })
       .then(function (result) {
+        if (pass || result.lastPassword) {
+          updateLastPassword(ui, pass || result.lastPassword);
+        }
         ui.pass.value = '';
         ui.confirm.value = '';
         ui.pass.type = 'password';
-        var toggle = ui.form.querySelector('.toggle');
+        var toggle = ui.form.querySelector('.toggle[data-target="pass-' + bandKey(band) + '"]');
         if (toggle) {
           toggle.textContent = 'Lihat';
           toggle.setAttribute('aria-label', 'Tampilkan kata sandi');
@@ -795,6 +858,31 @@
     $('reboot-btn').addEventListener('click', onReboot);
 
     document.addEventListener('click', function (event) {
+      var copyBtn = event.target && event.target.closest ? event.target.closest('.copy-pass') : null;
+      if (copyBtn) {
+        var targetInput = $(copyBtn.getAttribute('data-copy'));
+        if (!targetInput || !targetInput.value) return;
+        var markCopied = function () {
+          copyBtn.textContent = 'Tersalin';
+          if (copyBtn._copyTimer) clearTimeout(copyBtn._copyTimer);
+          copyBtn._copyTimer = setTimeout(function () {
+            copyBtn.textContent = 'Salin';
+          }, 1500);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(targetInput.value).then(markCopied).catch(function () {});
+        } else {
+          var prevType = targetInput.type;
+          targetInput.type = 'text';
+          targetInput.select();
+          try {
+            if (document.execCommand('copy')) markCopied();
+          } catch (err) {}
+          targetInput.type = prevType;
+        }
+        return;
+      }
+
       var button = event.target && event.target.closest ? event.target.closest('.toggle') : null;
       if (!button) return;
       var input = $(button.getAttribute('data-target'));
