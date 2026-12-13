@@ -807,6 +807,31 @@ function vpValue(doc, name) {
   return vp._value === undefined ? null : vp._value;
 }
 
+function latestInform(doc) {
+  return Math.max(
+    parseTimestamp(doc && doc._lastInform),
+    deviceInformTime(doc),
+    parseTimestamp(vpValue(doc, 'LastInform')),
+  );
+}
+
+function isDeviceOnline(doc) {
+  const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
+  const inform = latestInform(doc);
+  return status === 'online' || (inform > 0 && nowMs() - inform < 5 * 60 * 1000);
+}
+
+function bandOf(root) {
+  return looksLike5g(root) ? '5G' : '2.4G';
+}
+
+function normalizeBand(value) {
+  const v = String(value || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (v === '2.4G' || v === '2.4' || v === '2.4GHZ' || v === '24G') return '2.4G';
+  if (v === '5G' || v === '5' || v === '5GHZ') return '5G';
+  return '';
+}
+
 async function buildState(session) {
   const account = users[session.key];
   if (!account) return { error: 'Akun tidak ditemukan. Silakan login ulang.' };
@@ -814,13 +839,8 @@ async function buildState(session) {
   const doc = await getDeviceDoc(account.deviceId, false);
   const flat = flattenLeaves(doc, '', new Map());
   const status = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase();
-  const inform = Math.max(
-    parseTimestamp(doc && doc._lastInform),
-    deviceInformTime(doc),
-    parseTimestamp(vpValue(doc, 'LastInform')),
-  );
-  const online =
-    status === 'online' || (inform > 0 && nowMs() - inform < 5 * 60 * 1000);
+  const inform = latestInform(doc);
+  const online = isDeviceOnline(doc);
   const wifi = extractWifi(doc, flat);
   const clients = extractClients(flat);
   const usage = extractUsage(flat);
@@ -844,8 +864,10 @@ async function buildState(session) {
     clients: clients,
     wifi: {
       editable: wifi.selected.length > 0,
-      bands: wifi.bands,
-      primary: wifi.bands.length ? wifi.bands[0].ssid : '',
+      // Path TR-069 tidak dikirim ke browser; server memilih path dari band.
+      bands: wifi.bands.map(function (b) {
+        return { band: b.band, ssid: b.ssid };
+      }),
     },
     csrf: session.csrf,
     brand: CFG.brand,
@@ -944,6 +966,13 @@ async function handleWifi(req, res) {
     return sendJson(res, 403, { error: 'Sesi tidak valid. Muat ulang halaman.' });
   }
 
+  // Setiap frekuensi diubah terpisah; klien hanya mengirim label band,
+  // path TR-069 tetap ditentukan server dari dokumen perangkat.
+  const band = normalizeBand(body.band);
+  if (!band) {
+    return sendJson(res, 400, { error: 'Pilih frekuensi WiFi (2.4G atau 5G).' });
+  }
+
   const rawSsid = String(body.ssid === undefined || body.ssid === null ? '' : body.ssid);
   const rawPassword = String(body.password === undefined || body.password === null ? '' : body.password);
   const wantSsid = rawSsid.length > 0;
@@ -985,19 +1014,31 @@ async function handleWifi(req, res) {
     });
   }
 
-  // Hanya path WiFi milik perangkat ini; tidak ada path dari klien yang dipakai.
+  const target = wifi.selected.find(function (r) {
+    return bandOf(r) === band;
+  });
+  if (!target) {
+    return sendJson(res, 404, {
+      error: 'WiFi ' + band + ' tidak tersedia pada perangkat Anda.',
+    });
+  }
+
+  const finalSsid = wantSsid ? ssid : target.ssid;
+  if (!finalSsid) {
+    return sendJson(res, 400, { error: 'Nama WiFi ' + band + ' wajib diisi.' });
+  }
+  if (!wantPassword && finalSsid === target.ssid) {
+    return sendJson(res, 400, {
+      error: 'Nama WiFi ' + band + ' tidak berubah. Tidak ada yang perlu disimpan.',
+    });
+  }
+
+  // Hanya path WiFi band yang dipilih; band lain tidak disentuh.
   // Catatan: NBI GenieACS 1.2 mengharapkan satu objek task (bukan array),
   // karena NBI mengeset `task.device = deviceId` langsung pada objek root.
   const task = {
     name: 'provisions',
-    provisions: wifi.selected.map(function (target) {
-      return [
-        'wifi_set',
-        target.root,
-        wantSsid ? ssid : target.ssid,
-        wantPassword ? password : '',
-      ];
-    }),
+    provisions: [['wifi_set', target.root, finalSsid, wantPassword ? password : '']],
   };
 
   // Connection request mempercepat penerapan, tetapi bisa menggantung bila ONT
@@ -1055,25 +1096,24 @@ async function handleWifi(req, res) {
     action: 'wifi',
     user: session.key,
     ip: clientIp(req),
-    ssidChanged: wantSsid,
+    band: band,
+    ssidChanged: finalSsid !== target.ssid,
     passwordChanged: wantPassword,
-    bands: wifi.bands.map(function (b) {
-      return b.band;
-    }),
   });
 
-  const online = String(vpValue(doc, 'DeviceStatus') || '').toLowerCase() === 'online';
+  const online = isDeviceOnline(doc);
   return sendJson(res, 200, {
     ok: true,
-    bands: wifi.bands.map(function (b) {
-      return b.band;
-    }),
+    band: band,
+    ssid: finalSsid,
+    ssidChanged: finalSsid !== target.ssid,
+    passwordChanged: wantPassword,
     online: online,
     message: connectionRequestTimedOut
-      ? 'Perubahan disimpan. Akan diterapkan otomatis saat perangkat melapor (maks. 1 menit).'
+      ? 'Perubahan WiFi ' + band + ' disimpan. Akan diterapkan otomatis saat perangkat melapor (maks. 1 menit).'
       : online
-        ? 'Perubahan dikirim. WiFi akan diperbarui dalam beberapa detik.'
-        : 'Perubahan disimpan. Akan diterapkan saat perangkat online (maks. 1 menit setelah menyala).',
+        ? 'Perubahan WiFi ' + band + ' dikirim. Akan diterapkan saat perangkat melapor (maks. 1 menit).'
+        : 'Perubahan WiFi ' + band + ' disimpan. Akan diterapkan saat perangkat online.',
   });
 }
 

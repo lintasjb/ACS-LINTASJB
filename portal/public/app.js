@@ -10,11 +10,26 @@
     uptimeAnchorMs: 0,
     uptimeOnline: false,
   };
-  var pending = null; // { ssid, deadline, timer }
   var statusTimer = null;
   var uptimeTimer = null;
   var rebootTimer = null;
-  var ssidDirty = false;
+  // UI WiFi per band: { [band]: { form, ssid, pass, confirm, current, message,
+  //   button, dirty, pending: { ssid, deadline } | null } }
+  var wifiUi = {};
+  var wifiSignature = '';
+  var wifiPollTimer = null;
+
+  function freshState() {
+    return {
+      csrf: null,
+      username: '',
+      bands: [],
+      editable: false,
+      uptimeBase: null,
+      uptimeAnchorMs: 0,
+      uptimeOnline: false,
+    };
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -144,33 +159,353 @@
   }
 
   // ---------------------------------------------------------------------
-  //  Render
+  //  WiFi per band (2.4G / 5G diatur terpisah)
   // ---------------------------------------------------------------------
-  function renderBands() {
-    var box = $('band-list');
+  function bandKey(band) {
+    return String(band || 'wifi').replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+  }
+
+  function bandLabel(band) {
+    if (band === '2.4G') return 'WiFi 2.4 GHz';
+    if (band === '5G') return 'WiFi 5 GHz';
+    return 'WiFi';
+  }
+
+  function el(tag, attrs, textValue) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) {
+        node.setAttribute(key, attrs[key]);
+      });
+    }
+    if (textValue !== undefined) node.textContent = textValue;
+    return node;
+  }
+
+  function buildBandForm(band) {
+    var key = bandKey(band);
+    var form = el('form', { class: 'wifi-band', 'data-band': band, novalidate: '' });
+
+    var head = el('div', { class: 'wifi-band-head' });
+    head.appendChild(el('span', { class: 'band-badge' }, bandLabel(band)));
+    var current = el('span', { class: 'band-current' }, 'Nama saat ini');
+    var currentName = el('strong', null, '—');
+    current.appendChild(currentName);
+    head.appendChild(current);
+    form.appendChild(head);
+
+    form.appendChild(el('label', { for: 'ssid-' + key }, 'Nama WiFi ' + band));
+    var ssid = el('input', {
+      id: 'ssid-' + key,
+      type: 'text',
+      maxlength: '32',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      placeholder: 'Nama WiFi ' + band + ' baru',
+    });
+    form.appendChild(ssid);
+
+    form.appendChild(el('label', { for: 'pass-' + key }, 'Kata sandi WiFi ' + band + ' baru'));
+    var group = el('div', { class: 'input-group' });
+    var pass = el('input', {
+      id: 'pass-' + key,
+      type: 'password',
+      maxlength: '63',
+      autocomplete: 'new-password',
+      placeholder: 'Kosongkan bila tidak diganti',
+    });
+    group.appendChild(pass);
+    group.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'toggle',
+          'data-target': 'pass-' + key,
+          'aria-label': 'Tampilkan kata sandi',
+        },
+        'Lihat',
+      ),
+    );
+    form.appendChild(group);
+
+    form.appendChild(el('label', { for: 'confirm-' + key }, 'Ulangi kata sandi WiFi ' + band));
+    var confirm = el('input', {
+      id: 'confirm-' + key,
+      type: 'password',
+      maxlength: '63',
+      autocomplete: 'new-password',
+      placeholder: 'Ulangi kata sandi',
+    });
+    form.appendChild(confirm);
+
+    form.appendChild(
+      el(
+        'p',
+        { class: 'hint' },
+        'Minimal 8 karakter. Hanya perangkat yang tersambung ke WiFi ' +
+          band +
+          ' yang akan terputus dan perlu tersambung ulang.',
+      ),
+    );
+
+    var message = el('p', { class: 'alert hidden', role: 'status' });
+    form.appendChild(message);
+
+    var button = el('button', { type: 'submit', class: 'primary' }, 'Simpan WiFi ' + band);
+    form.appendChild(button);
+
+    var ui = {
+      band: band,
+      form: form,
+      ssid: ssid,
+      pass: pass,
+      confirm: confirm,
+      current: currentName,
+      message: message,
+      button: button,
+      dirty: false,
+      pending: null,
+    };
+
+    ssid.addEventListener('input', function () {
+      ui.dirty = true;
+    });
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      onBandSubmit(ui);
+    });
+
+    return ui;
+  }
+
+  function resetWifiUi() {
+    stopWifiPolling();
+    wifiUi = {};
+    wifiSignature = '';
+    var box = $('wifi-bands');
+    if (box) box.textContent = '';
+    clearMessage($('wifi-message'));
+  }
+
+  function renderWifi() {
+    var box = $('wifi-bands');
+    var notice = $('wifi-message');
     if (!box) return;
-    box.textContent = '';
-    if (!state.bands.length) {
-      var empty = document.createElement('p');
-      empty.className = 'hint';
-      empty.textContent = 'Data WiFi belum tersedia. Perangkat mungkin sedang offline.';
-      box.appendChild(empty);
+
+    if (!state.editable || !state.bands.length) {
+      resetWifiUi();
+      setMessage(
+        notice,
+        state.bands.length
+          ? 'Perangkat ini belum mendukung pengaturan WiFi melalui portal. Hubungi admin.'
+          : 'Data WiFi belum tersedia. Perangkat mungkin sedang offline.',
+        'info',
+      );
       return;
     }
-    state.bands.forEach(function (band) {
-      var card = document.createElement('div');
-      card.className = 'band';
-      var label = document.createElement('span');
-      label.className = 'band-name';
-      label.textContent = band.band || 'WiFi';
-      var ssid = document.createElement('span');
-      ssid.className = 'band-ssid';
-      ssid.textContent = band.ssid || '(tanpa nama)';
-      card.appendChild(label);
-      card.appendChild(ssid);
-      box.appendChild(card);
+    clearMessage(notice);
+
+    // Bangun ulang form hanya bila daftar band berubah, agar isian pengguna
+    // tidak hilang setiap kali status diperbarui.
+    var signature = state.bands
+      .map(function (b) {
+        return b.band;
+      })
+      .join('|');
+    if (signature !== wifiSignature) {
+      stopWifiPolling();
+      wifiUi = {};
+      box.textContent = '';
+      state.bands.forEach(function (b) {
+        var ui = buildBandForm(b.band);
+        wifiUi[b.band] = ui;
+        box.appendChild(ui.form);
+      });
+      wifiSignature = signature;
+    }
+
+    state.bands.forEach(function (b) {
+      var ui = wifiUi[b.band];
+      if (!ui) return;
+      ui.current.textContent = b.ssid || '(tanpa nama)';
+      if (!ui.dirty && !ui.pending && document.activeElement !== ui.ssid) {
+        ui.ssid.value = b.ssid || '';
+      }
+      if (!ui.pending) {
+        ui.button.disabled = false;
+        ui.button.textContent = 'Simpan WiFi ' + b.band;
+      }
     });
   }
+
+  function currentSsidOf(band) {
+    for (var i = 0; i < state.bands.length; i += 1) {
+      if (state.bands[i].band === band) return String(state.bands[i].ssid || '');
+    }
+    return '';
+  }
+
+  function anyPending() {
+    return Object.keys(wifiUi).some(function (band) {
+      return Boolean(wifiUi[band].pending);
+    });
+  }
+
+  function startWifiPolling() {
+    if (wifiPollTimer) return;
+    wifiPollTimer = setInterval(function () {
+      loadState()
+        .then(checkPending)
+        .catch(function () {});
+    }, 8000);
+  }
+
+  function stopWifiPolling() {
+    if (wifiPollTimer) {
+      clearInterval(wifiPollTimer);
+      wifiPollTimer = null;
+    }
+  }
+
+  function checkPending() {
+    Object.keys(wifiUi).forEach(function (band) {
+      var ui = wifiUi[band];
+      if (!ui.pending) return;
+      if (currentSsidOf(band) === ui.pending.ssid) {
+        finishPending(
+          ui,
+          'WiFi ' + band + ' berhasil diperbarui. Sambungkan ulang perangkat Anda ke "' +
+            ui.pending.ssid +
+            '".',
+          'success',
+        );
+      } else if (Date.now() > ui.pending.deadline) {
+        finishPending(
+          ui,
+          'Perubahan WiFi ' +
+            band +
+            ' sudah dikirim, tetapi perangkat belum melaporkan nama baru. Perubahan akan diterapkan otomatis saat perangkat online.',
+          'info',
+        );
+      }
+    });
+    if (!anyPending()) stopWifiPolling();
+  }
+
+  function finishPending(ui, message, kind) {
+    ui.pending = null;
+    ui.dirty = false;
+    ui.button.disabled = false;
+    ui.button.textContent = 'Simpan WiFi ' + ui.band;
+    ui.ssid.value = currentSsidOf(ui.band) || ui.ssid.value;
+    setMessage(ui.message, message, kind);
+  }
+
+  function onBandSubmit(ui) {
+    if (ui.pending) return;
+    var band = ui.band;
+    var ssid = ui.ssid.value.trim();
+    var pass = ui.pass.value;
+    var confirm = ui.confirm.value;
+    var currentSsid = currentSsidOf(band);
+
+    clearMessage(ui.message);
+
+    if (!ssid) {
+      setMessage(ui.message, 'Nama WiFi ' + band + ' tidak boleh kosong.', 'error');
+      return;
+    }
+    if (ssid.length > 32) {
+      setMessage(ui.message, 'Nama WiFi maksimal 32 karakter.', 'error');
+      return;
+    }
+    if (pass) {
+      if (pass.length < 8 || pass.length > 63) {
+        setMessage(ui.message, 'Kata sandi WiFi harus 8-63 karakter.', 'error');
+        return;
+      }
+      if (pass !== confirm) {
+        setMessage(ui.message, 'Kata sandi dan ulangannya tidak sama.', 'error');
+        return;
+      }
+    } else if (confirm) {
+      setMessage(ui.message, 'Isi juga kolom kata sandi baru, atau kosongkan keduanya.', 'error');
+      return;
+    }
+
+    var ssidChanged = ssid !== currentSsid;
+    if (!ssidChanged && !pass) {
+      setMessage(ui.message, 'Tidak ada perubahan pada WiFi ' + band + '.', 'info');
+      return;
+    }
+
+    var changes = [];
+    if (ssidChanged) changes.push('nama menjadi "' + ssid + '"');
+    if (pass) changes.push('kata sandi');
+    var ok = window.confirm(
+      'Ubah ' +
+        changes.join(' dan ') +
+        ' untuk WiFi ' +
+        band +
+        '?\n\nHanya perangkat yang tersambung ke WiFi ' +
+        band +
+        ' yang akan terputus. WiFi frekuensi lain tidak berubah.',
+    );
+    if (!ok) return;
+
+    ui.button.disabled = true;
+    ui.button.textContent = 'Menyimpan…';
+
+    api('api/wifi', {
+      method: 'POST',
+      body: { csrf: state.csrf, band: band, ssid: ssid, password: pass },
+    })
+      .then(function (result) {
+        ui.pass.value = '';
+        ui.confirm.value = '';
+        ui.pass.type = 'password';
+        var toggle = ui.form.querySelector('.toggle');
+        if (toggle) {
+          toggle.textContent = 'Lihat';
+          toggle.setAttribute('aria-label', 'Tampilkan kata sandi');
+        }
+
+        if (!ssidChanged) {
+          ui.button.disabled = false;
+          ui.button.textContent = 'Simpan WiFi ' + band;
+          setMessage(
+            ui.message,
+            (result.message || 'Kata sandi WiFi ' + band + ' dikirim.') +
+              ' Sambungkan ulang perangkat Anda dengan kata sandi baru.',
+            'success',
+          );
+          return;
+        }
+
+        ui.pending = { ssid: ssid, deadline: Date.now() + 4 * 60 * 1000 };
+        ui.button.textContent = 'Menunggu perangkat…';
+        setMessage(
+          ui.message,
+          result.message || 'Perubahan WiFi ' + band + ' dikirim. Menunggu perangkat menerapkan…',
+          'info',
+        );
+        startWifiPolling();
+      })
+      .catch(function (err) {
+        if (err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        setMessage(ui.message, err.message, 'error');
+        ui.button.disabled = false;
+        ui.button.textContent = 'Simpan WiFi ' + band;
+      });
+  }
+
+  // ---------------------------------------------------------------------
+  //  Render
+  // ---------------------------------------------------------------------
 
   function renderState(data) {
     state.csrf = data.csrf;
@@ -202,27 +537,7 @@
     pill.classList.remove('online', 'offline');
     pill.classList.add(online ? 'online' : 'offline');
 
-    renderBands();
-
-    var ssidInput = $('ssid');
-    if (ssidInput && !ssidDirty && state.bands.length) {
-      ssidInput.value = state.bands[0].ssid || '';
-    }
-
-    var form = $('wifi-form');
-    if (form) {
-      var submit = $('wifi-submit');
-      if (!state.editable) {
-        submit.disabled = true;
-        setMessage(
-          $('wifi-message'),
-          'Perangkat ini belum mendukung pengaturan WiFi melalui portal. Hubungi admin.',
-          'info',
-        );
-      } else if (!pending) {
-        submit.disabled = false;
-      }
-    }
+    renderWifi();
 
     if (data.support) text('support-text', data.support);
     if (data.brand) {
@@ -356,41 +671,6 @@
     }
   }
 
-  function checkPending() {
-    if (!pending) return;
-    var current = state.bands.map(function (b) {
-      return String(b.ssid || '');
-    });
-    var allMatch =
-      current.length > 0 &&
-      current.every(function (value) {
-        return value === pending.ssid;
-      });
-    if (allMatch) {
-      finishPending(
-        'WiFi berhasil diperbarui. Sambungkan ulang perangkat Anda dengan nama WiFi baru.',
-        'success',
-      );
-      return;
-    }
-    if (Date.now() > pending.deadline) {
-      finishPending(
-        'Perubahan sudah dikirim, tetapi perangkat belum melaporkan nama WiFi baru. Perangkat mungkin sedang offline — perubahan akan diterapkan otomatis saat online.',
-        'info',
-      );
-    }
-  }
-
-  function finishPending(message, kind) {
-    if (pending && pending.timer) clearInterval(pending.timer);
-    pending = null;
-    var submit = $('wifi-submit');
-    if (submit && state.editable) submit.disabled = false;
-    setMessage($('wifi-message'), message, kind);
-    $('new-pass').value = '';
-    $('confirm-pass').value = '';
-  }
-
   // ---------------------------------------------------------------------
   //  Actions
   // ---------------------------------------------------------------------
@@ -427,46 +707,10 @@
       });
   }
 
-  function onLogout() {
-    api('api/logout', { method: 'POST', body: {} })
-      .catch(function () {})
-      .finally(function () {
-        stopStatusPolling();
-        stopUptimeTicker();
-        if (pending && pending.timer) clearInterval(pending.timer);
-        pending = null;
-        if (rebootTimer) {
-          clearTimeout(rebootTimer);
-          rebootTimer = null;
-        }
-        var rebootBtn = $('reboot-btn');
-        if (rebootBtn) {
-          rebootBtn.disabled = false;
-          rebootBtn.textContent = 'Reboot ONT';
-        }
-        state = {
-          csrf: null,
-          username: '',
-          bands: [],
-          editable: false,
-          uptimeBase: null,
-          uptimeAnchorMs: 0,
-          uptimeOnline: false,
-        };
-        ssidDirty = false;
-        showView('login');
-        $('login-form').reset();
-        clearMessage($('login-error'));
-        clearMessage($('wifi-message'));
-        clearMessage($('reboot-message'));
-      });
-  }
-
-  function handleSessionExpired() {
+  function resetToLogin() {
     stopStatusPolling();
     stopUptimeTicker();
-    if (pending && pending.timer) clearInterval(pending.timer);
-    pending = null;
+    resetWifiUi();
     if (rebootTimer) {
       clearTimeout(rebootTimer);
       rebootTimer = null;
@@ -476,130 +720,24 @@
       rebootBtn.disabled = false;
       rebootBtn.textContent = 'Reboot ONT';
     }
-    var wifiSubmit = $('wifi-submit');
-    if (wifiSubmit) {
-      wifiSubmit.disabled = false;
-      wifiSubmit.textContent = 'Simpan Perubahan';
-    }
-    state = {
-      csrf: null,
-      username: '',
-      bands: [],
-      editable: false,
-      uptimeBase: null,
-      uptimeAnchorMs: 0,
-      uptimeOnline: false,
-    };
-    ssidDirty = false;
+    state = freshState();
     showView('login');
-    clearMessage($('wifi-message'));
     clearMessage($('reboot-message'));
-    setMessage($('login-error'), 'Sesi Anda berakhir. Silakan login kembali.', 'info');
   }
 
-  function onWifiSubmit(event) {
-    event.preventDefault();
-    var button = $('wifi-submit');
-    var message = $('wifi-message');
-    var ssid = $('ssid').value.trim();
-    var pass = $('new-pass').value;
-    var confirm = $('confirm-pass').value;
-
-    clearMessage(message);
-
-    if (!ssid) {
-      setMessage(message, 'Nama WiFi tidak boleh kosong.', 'error');
-      return;
-    }
-    if (ssid.length > 32) {
-      setMessage(message, 'Nama WiFi maksimal 32 karakter.', 'error');
-      return;
-    }
-    if (pass) {
-      if (pass.length < 8 || pass.length > 63) {
-        setMessage(message, 'Kata sandi WiFi harus 8-63 karakter.', 'error');
-        return;
-      }
-      if (pass !== confirm) {
-        setMessage(message, 'Kata sandi dan ulangannya tidak sama.', 'error');
-        return;
-      }
-    }
-
-    var bandText = state.bands
-      .map(function (b) {
-        return b.band || 'WiFi';
-      })
-      .join(' & ');
-
-    var ok = window.confirm(
-      'Simpan perubahan WiFi untuk ' +
-        (bandText || 'semua band') +
-        '?\n\nSemua perangkat yang tersambung WiFi akan terputus dan harus tersambung ulang.',
-    );
-    if (!ok) return;
-
-    button.disabled = true;
-    button.textContent = 'Menyimpan…';
-
-    api('api/wifi', {
-      method: 'POST',
-      body: { csrf: state.csrf, ssid: ssid, password: pass },
-    })
-      .then(function (result) {
-        var targetSsid = ssid;
-        var alreadySame = state.bands.every(function (b) {
-          return String(b.ssid || '') === targetSsid;
-        });
-        var passwordChanged = Boolean(pass);
-
-        if (alreadySame && !passwordChanged) {
-          setMessage(message, 'Nama WiFi tidak berubah. Tidak ada yang perlu disimpan.', 'info');
-          button.disabled = false;
-          button.textContent = 'Simpan Perubahan';
-          return;
-        }
-
-        if (alreadySame && passwordChanged) {
-          button.disabled = false;
-          button.textContent = 'Simpan Perubahan';
-          $('new-pass').value = '';
-          $('confirm-pass').value = '';
-          setMessage(
-            message,
-            'Kata sandi WiFi berhasil dikirim. Sambungkan ulang perangkat WiFi Anda dengan kata sandi baru.',
-            'success',
-          );
-          return;
-        }
-
-        pending = {
-          ssid: targetSsid,
-          deadline: Date.now() + 4 * 60 * 1000,
-          timer: null,
-        };
-        button.textContent = 'Menunggu perangkat…';
-        setMessage(
-          message,
-          result.message || 'Perubahan dikirim. Menunggu perangkat menerapkan…',
-          'info',
-        );
-
-        pending.timer = setInterval(function () {
-          loadState()
-            .then(checkPending)
-            .catch(function () {});
-        }, 8000);
-      })
-      .catch(function (err) {
-        if (err.status === 401) {
-          handleSessionExpired();
-          return;
-        }
-        setMessage(message, err.message, 'error');
-        button.disabled = false;
-        button.textContent = 'Simpan Perubahan';
+  function onLogout() {
+    api('api/logout', { method: 'POST', body: {} })
+      .catch(function () {})
+      .finally(function () {
+        resetToLogin();
+        $('login-form').reset();
+        clearMessage($('login-error'));
       });
+  }
+
+  function handleSessionExpired() {
+    resetToLogin();
+    setMessage($('login-error'), 'Sesi Anda berakhir. Silakan login kembali.', 'info');
   }
 
   function onReboot() {
@@ -653,29 +791,21 @@
     if (year) year.textContent = String(new Date().getFullYear());
 
     $('login-form').addEventListener('submit', onLogin);
-    $('wifi-form').addEventListener('submit', onWifiSubmit);
     $('logout-btn').addEventListener('click', onLogout);
     $('reboot-btn').addEventListener('click', onReboot);
 
-    var ssidInput = $('ssid');
-    if (ssidInput) {
-      ssidInput.addEventListener('input', function () {
-        ssidDirty = true;
-      });
-    }
-
-    Array.prototype.forEach.call(document.querySelectorAll('.toggle'), function (button) {
-      button.addEventListener('click', function () {
-        var input = $(button.getAttribute('data-target'));
-        if (!input) return;
-        var isPassword = input.type === 'password';
-        input.type = isPassword ? 'text' : 'password';
-        button.textContent = isPassword ? 'Sembunyikan' : 'Lihat';
-        button.setAttribute(
-          'aria-label',
-          isPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi',
-        );
-      });
+    document.addEventListener('click', function (event) {
+      var button = event.target && event.target.closest ? event.target.closest('.toggle') : null;
+      if (!button) return;
+      var input = $(button.getAttribute('data-target'));
+      if (!input) return;
+      var isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      button.textContent = isPassword ? 'Sembunyikan' : 'Lihat';
+      button.setAttribute(
+        'aria-label',
+        isPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi',
+      );
     });
 
     loadState()

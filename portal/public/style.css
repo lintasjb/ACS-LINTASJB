@@ -342,6 +342,78 @@ button.primary:disabled {
   margin-top: 14px;
 }
 
+/* ---------------- WiFi per band ---------------- */
+.wifi-intro {
+  margin: 0 0 14px;
+}
+
+.wifi-bands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.wifi-band {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfcfe;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.wifi-band-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.band-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e6efff;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.wifi-band[data-band="5G"] .band-badge {
+  background: #e3f6ee;
+  color: var(--ok);
+}
+
+.band-current {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-align: right;
+  min-width: 0;
+}
+
+.band-current strong {
+  display: block;
+  color: var(--text);
+  font-size: 0.95rem;
+  word-break: break-word;
+}
+
+.wifi-band .primary {
+  margin-top: auto;
+}
+
+.wifi-band .alert {
+  margin-bottom: 12px;
+}
+
+.wifi-band .hint {
+  margin-bottom: 14px;
+}
+
 /* ---------------- Clients ---------------- */
 .clients {
   overflow-x: auto;

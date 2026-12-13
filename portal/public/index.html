@@ -112,29 +112,12 @@
 
         <section class="card">
           <h2>WiFi Saya</h2>
-          <div id="band-list" class="bands"></div>
-
-          <form id="wifi-form" class="wifi-form">
-            <label for="ssid">Nama WiFi</label>
-            <input id="ssid" type="text" maxlength="32" placeholder="Nama WiFi baru" required />
-            <p class="hint">Berlaku untuk 2.4G dan 5G sekaligus.</p>
-
-            <label for="new-pass">Kata sandi WiFi baru</label>
-            <div class="input-group">
-              <input id="new-pass" type="password" minlength="8" maxlength="63"
-                     placeholder="Kosongkan bila tidak diganti" autocomplete="new-password" />
-              <button type="button" class="toggle" data-target="new-pass" aria-label="Tampilkan kata sandi">Lihat</button>
-            </div>
-
-            <label for="confirm-pass">Ulangi kata sandi WiFi baru</label>
-            <input id="confirm-pass" type="password" minlength="8" maxlength="63"
-                   placeholder="Ulangi kata sandi" autocomplete="new-password" />
-
-            <p class="hint">Minimal 8 karakter. Perangkat yang tersambung WiFi akan terputus dan perlu tersambung ulang.</p>
-
-            <p id="wifi-message" class="alert hidden" role="status"></p>
-            <button type="submit" class="primary" id="wifi-submit">Simpan Perubahan</button>
-          </form>
+          <p class="hint wifi-intro">
+            Nama dan kata sandi WiFi 2.4G dan 5G diatur terpisah. Menyimpan salah satu
+            frekuensi tidak mengubah frekuensi lainnya.
+          </p>
+          <p id="wifi-message" class="alert hidden" role="status"></p>
+          <div id="wifi-bands" class="wifi-bands"></div>
         </section>
 
         <section class="card">

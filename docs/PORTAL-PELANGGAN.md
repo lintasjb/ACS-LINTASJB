@@ -59,8 +59,9 @@ docker compose restart portal
 
 1. Portal mencari perangkat lewat NBI internal
    (`http://genieacs-nbi:7557`) berdasarkan username PPPoE.
-2. Saat pelanggan menyimpan, portal membuat task `provisions` →
-   `wifi_set` untuk instance `WLANConfiguration` utama 2.4G dan 5G.
+2. Pengaturan WiFi 2.4G dan 5G terpisah. Saat pelanggan menyimpan salah satu
+   frekuensi, portal membuat task `provisions` → `wifi_set` hanya untuk instance
+   `WLANConfiguration` frekuensi yang dipilih tanpa mengubah frekuensi lainnya.
    Provision ini hanya mengubah parameter yang **benar-benar ada** di
    perangkat, sehingga aman untuk Huawei maupun CIOT/ZTE.
 3. Task dikirim saat Inform berikutnya (interval 60 detik). Portal juga meminta
